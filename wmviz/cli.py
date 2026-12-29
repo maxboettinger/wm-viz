@@ -297,11 +297,12 @@ def render(target: str,
 def _report(work: Callable[[], dict]) -> None:
     """Print a JSON result. Broken data exits 1, a broken figure file or command line exits 2."""
     from .dataset import DatasetError
+    from .options import FigureError
     try:
         result = work()
-    except DatasetError as e:
+    except (DatasetError, FigureError, OSError) as e:
         typer.echo(f"error: {e}", err=True)
-        raise typer.Exit(1)
+        raise typer.Exit(2 if isinstance(e, FigureError) else 1)
     typer.echo(json.dumps(result, indent=1, ensure_ascii=False))
 
 
@@ -310,6 +311,14 @@ def check(folder: Path = typer.Argument(..., exists=True, file_okay=False, help=
     """Validate a dataset folder and list its columns and values as JSON."""
     from .dataset import describe
     _report(lambda: describe(folder))
+
+
+@app.command()
+def draw(path: Path = typer.Argument(..., exists=True, dir_okay=False, metavar="FIGURE", help="figure file (TOML)"),
+         out: Optional[Path] = typer.Option(None, "--out", help="image, default FIGURE with the suffix .png")):
+    """Draw the figure that a figure file describes and print the image path as JSON."""
+    from .figure import draw as draw_figure
+    _report(lambda: {"image": str(draw_figure(path, out))})
 
 
 @app.command()

@@ -20,6 +20,8 @@ wmviz/         CLI + render   — wmviz/cli.py commands; preview.py (ASCII/PNG),
 tests/         contract tests — synthetic writer (mirrors wm's format) + real trimmed fixtures
 ```
 
+A second, independent part draws paper figures. Any experiment can export a dataset folder in the format of [docs/format.md](docs/format.md), and `wmviz draw` turns a figure file plus datasets into an image ([wmviz/dataset.py](wmviz/dataset.py), [wmviz/figure.py](wmviz/figure.py), [wmviz/kinds/](wmviz/kinds)). It shares no code with the trace reader or the renderer.
+
 See [wmviz/docs.md](wmviz/docs.md), [wmviz/trace/docs.md](wmviz/trace/docs.md), and [tests/docs.md](tests/docs.md) for each layer's implementation details.
 
 ### Core Implementation

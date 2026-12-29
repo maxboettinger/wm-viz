@@ -175,7 +175,7 @@ def _columns(header: _Header, schema: dict) -> dict[str, Column]:
         if not isinstance(field, dict):
             header.fail(schema, "fields", f"expected an object per field, got {field!r}")
         name = header.get(field, "name", str, "a field")
-        kind, unit = field.get("type"), field.get("unit")
+        kind, unit, title = field.get("type"), field.get("unit"), field.get("title")
         if kind not in ("string", *PATTERNS):
             header.fail(field, "type", f"field {name}: type {kind!r} is not string, number or integer")
         if kind != "string" and (not isinstance(unit, str) or not unit):
@@ -184,7 +184,9 @@ def _columns(header: _Header, schema: dict) -> dict[str, Column]:
             header.fail(field, "type", f"field {name} is reserved and must be a {RESERVED[name][0]}")
         if name in columns:
             header.fail(field, "name", f"field {name} is declared twice")
-        columns[name] = Column(name, kind, unit, field.get("title"))
+        if title is not None and not isinstance(title, str):
+            header.fail(field, "title", f"field {name}: title must be text")
+        columns[name] = Column(name, kind, unit, title)
     return columns
 
 
@@ -195,9 +197,10 @@ def _constants(header: _Header, taken: dict[str, Column]) -> dict[str, Any]:
     for name, value in constants.items():
         if type(value) not in (str, int, float) or value == "" or value in (math.inf, -math.inf) or value != value:
             header.fail(constants, name, f"constant {name} must be text or a finite number, got {value!r}")
-        if name in taken or (name in RESERVED and _constant(name, value).type not in RESERVED[name]):
-            header.fail(constants, name, f"constant {name} is also a column" if name in taken
-                        else f"constant {name} is reserved and must be a {RESERVED[name][0]}")
+        if name in taken:
+            header.fail(constants, name, f"constant {name} is also a column")
+        if (kind := _constant(name, value).type) not in RESERVED.get(name, (kind,)):
+            header.fail(constants, name, f"constant {name} is reserved and must be a {RESERVED[name][0]}")
     return constants
 
 
@@ -212,12 +215,10 @@ def _value(text: str, column: Column, place: str) -> Any:
         return text
     if not re.fullmatch(PATTERNS[column.type], text) or not math.isfinite(float(text)):
         raise DatasetError(f"{place}: {column.name} {text!r} is not a finite {column.type}")
-    number = int(text) if column.type == "integer" else float(text)
-    if column.name in ("x", "y"):
-        if number != int(number):
-            raise DatasetError(f"{place}: {column.name} {text!r} is not a whole number")
-        return int(number)
-    return number
+    whole = float(text).is_integer()
+    if column.name in ("x", "y") and not whole:
+        raise DatasetError(f"{place}: {column.name} {text!r} is not a whole number")
+    return int(float(text)) if whole else float(text)                 # a method 100 is not labelled 100.0
 
 
 def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tuple[str, Row]]:
@@ -255,7 +256,7 @@ def _table(header: _Header, resource: dict) -> tuple[dict[str, Column], Iterator
         header.fail(resource, "path", f"path {str(path)!r} leaves the dataset folder")
     schema = header.get(resource, "schema", dict, f"resource {name}")
     columns = _columns(header, schema)
-    key = header.get(schema, "primaryKey", list, "schema")
+    key = list(map(str, header.get(schema, "primaryKey", list, "schema")))
     needed = {"x", "y", "kind"} if name == "cells" else {"seed"} & columns.keys()
     if not needed <= columns.keys():
         header.fail(schema, "fields", f"the cells table needs the columns {', '.join(sorted(needed))}")
@@ -277,9 +278,10 @@ def load(folder: Path) -> Table:
         if not isinstance(resource, dict):
             header.fail(root, "resources", f"expected an object per resource, got {resource!r}")
         if "schema" in resource:                    # other resources are attachments
-            if resource.get("name") in tables:
+            table = _table(header, resource)
+            if resource["name"] in tables:
                 header.fail(resource, "name", f"resource {resource['name']} is declared twice")
-            tables[resource.get("name")] = _table(header, resource)
+            tables[resource["name"]] = table
     cell_columns, cell_rows = tables.pop("cells", ({}, iter(())))
     if len(tables) != 1:
         header.fail(root, "resources", f"expected one table besides cells, got {len(tables)}")

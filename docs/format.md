@@ -123,7 +123,7 @@ A method is a value of the column `line` or `row`. `[styles.<method>]` says how 
 | `label` | Text for the legend or the map row |
 | `colour` | Colour that matplotlib knows, such as `"#0067a1"` |
 | `line` | A matplotlib line style: `"-"`, `"--"`, `"-."` or `":"`. Or a dash pattern `[offset, [on, off, on, off]]` in points, such as `[0, [4, 2, 1, 2]]` |
-| `marker` | A matplotlib marker such as `"o"`, `"s"` or `"D"`, drawn at each mean |
+| `marker` | A matplotlib marker such as `"o"`, `"s"` or `"D"`. A line with many points carries it on some of them |
 
 Methods appear in the order of the figure file, then in the order of the data. A method that the figure file lists under `styles` but that has no rows still gets its legend entry or a row of empty maps.
 

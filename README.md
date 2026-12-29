@@ -19,6 +19,9 @@ terminal, as a PNG, or as a rendered Blender animation.
 `wmviz render` produces Blender animations and stills. It is the only
 command that needs Blender's `bpy` package.
 
+`wmviz draw` makes [paper figures](#paper-figures) from datasets that any
+experiment can export.
+
 ## Installation
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. `render`
@@ -111,6 +114,8 @@ The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
 | `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
+| `wmviz check FOLDER` | Validates a dataset folder and prints its columns and values as JSON |
+| `wmviz draw FIGURE` | Draws a figure file, see [Paper figures](#paper-figures). `--out PATH` sets the image and its format |
 
 `render` takes a `TARGET`: either `<run>/ep000123` directly, or a run name
 plus the filters and one selector below. `<run>/123` is accepted too.
@@ -247,6 +252,60 @@ fit in base WxH`) rather than a corrupted image.
 wmviz render dream-doorkey6x6/ep000002 --preview --still 10 --hud --out dream.png
 ```
 
+## Paper figures
+
+`wmviz draw` turns datasets into figures for a paper: learning curves with a
+band over seeds, and maps of a value per maze cell. It needs no Blender.
+
+An experiment exports a dataset, which is a folder with CSV tables and a
+`datapackage.json` header. A small TOML file says how to draw it:
+
+```toml
+# fig3.toml
+kind = "curves"
+data = ["../my-runs", "../numbers-from-a-paper"]   # stacked into one table
+y = "return"
+line = "arm"
+panel = "env"
+band = "std"
+
+[styles.noveld]
+label = "NovelD"
+colour = "#a2365a"
+```
+
+```toml
+# fig5.toml
+kind = "maps"
+data = "../bonus-per-cell"
+value = "bonus"
+row = "arm"
+scale = "row"                 # each method has its own unit
+
+[steps]                       # a different list of maps per method
+rnd = [250000, 500000, 1000000]
+noveld = [125000, 250000]
+```
+
+```bash
+wmviz check ../my-runs              # validate a dataset, list its columns and values
+wmviz draw fig3.toml                # writes fig3.png beside the figure file
+wmviz draw fig5.toml --out fig5.pdf
+```
+
+`wmviz` computes the mean and the band over seeds, the colour scale and the
+layout. It never smooths or bins. `check` and `draw` print JSON on stdout and
+messages on stderr. They exit with 0, with 1 if the data is broken or lacks
+what the figure needs, and with 2 if the command line or the figure file is
+wrong.
+
+[docs/format.md](docs/format.md) describes both file formats and every option,
+with a complete example of each kind.
+
+To add a kind of figure, write `wmviz/kinds/<name>.py` with a dataclass
+`Options` and a function `draw(table, options, style)` that returns a
+matplotlib `Figure`. Then add it to `KINDS` in `wmviz/kinds/__init__.py`.
+
 ## Reading the map
 
 `show` draws the layout top-down. Each cell shows how many times the
@@ -326,13 +385,18 @@ wmviz/compose.py          stacking, labels, HUD, picture-in-picture, split view 
 wmviz/aggregate.py        cumulative visit counts for the heatmap overlay (no bpy)
 wmviz/grid.py             MiniGrid palette and heading vectors shared by mpl.py and the bpy layer
 wmviz/mpl.py              matplotlib drawing behind save_png (no bpy)
+wmviz/dataset.py          datasets: load, stack, where, distinct, reduce (no bpy)
+wmviz/figure.py           figure file -> matplotlib figure -> image
+wmviz/options.py          typed options of a figure file
+wmviz/style.py            label, colour, line and marker per method
+wmviz/kinds/              curves and maps, one module per kind of figure
 wmviz/scene/base.py       Style, materials, asset-library lookup, F-curve helpers (bpy)
 wmviz/scene/minigrid.py   build_scene: layout → Blender objects (bpy)
 wmviz/animate.py          keyframes agent, doors, carried key (bpy)
 wmviz/cameras.py          topdown/follow/fpv/orbit/iso presets (bpy)
 wmviz/overlays.py         trail, heatmap overlays (bpy)
 wmviz/render.py           RenderConfig, frame rendering, resume, mp4 (bpy at call time)
-wmviz/cli.py              the wmviz command (runs, list, pick, show, render)
+wmviz/cli.py              the wmviz command (runs, list, pick, show, render, check, draw)
 scripts/trim_trace.py     trims a full wm trace down to a small fixture
 tests/                    unit tests + contract tests against real wm traces
 tests/fixtures/           three real, trimmed runs, one of them dream episodes (see tests/fixtures/README.md)
