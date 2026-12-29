@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Polygon
 
 from .. import options as base
-from ..dataset import Column, DatasetError, Table
+from ..dataset import Cells, Column, DatasetError, Table
 from ..style import Style, wrap
 
 # All lengths are inches.
@@ -28,7 +28,6 @@ TIP = 1.0                                           # room for the arrow tip and
 BAR = 0.85                                          # colour bar with its labels
 TINT = "#f6f5f3"
 ARROW_COLOUR = "#e9b18a"
-type Cells = dict[tuple[int, int], str]             # (x, y) -> kind
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -136,13 +135,9 @@ def _extent(cells: Cells) -> tuple[int, int, int, int]:
 
 
 def _cells(table: Table) -> Cells:
-    """The one maze that the data belongs to."""
-    mazes: dict[Any, Cells] = {}
-    for number, rows in enumerate(table.cells):
-        for row in rows:
-            others = tuple((name, value) for name, value in row.items() if name not in ("x", "y", "kind"))
-            mazes.setdefault((number, others), {})[row["x"], row["y"]] = row["kind"]
-    different = [maze for i, maze in enumerate(mazes.values()) if maze not in list(mazes.values())[:i]]
+    """The one maze that the rows belong to. Two datasets may each describe the same one."""
+    mazes = list({id(row.maze): row.maze for row in table.rows if row.maze}.values())
+    different = [maze for i, maze in enumerate(mazes) if maze not in mazes[:i]]
     if not different:
         raise DatasetError("maps needs a table `cells`, and this data has no cells")
     if len(different) > 1:

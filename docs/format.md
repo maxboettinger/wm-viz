@@ -67,7 +67,7 @@ A table without `seed` holds numbers from a publication. `curves` draws each row
 
 ## Cells
 
-The table `cells` lists every cell of the maze that an agent can stand on. Its key is `x` and `y`, or more columns if the dataset holds several mazes.
+The table `cells` lists every cell of the maze that an agent can stand on. Its `primaryKey` is `x` and `y`. If the dataset holds several mazes, the key also has the columns that tell them apart, for example `layout_id`.
 
 | Column | Type | Content |
 |---|---|---|
@@ -76,7 +76,7 @@ The table `cells` lists every cell of the maze that an agent can stand on. Its k
 
 Do not list walls. The map draws an outline where a listed cell meets an unlisted one, and around every door. A triangle marks `start` and a square marks `goal`.
 
-A data table may hold several mazes if a column tells them apart, for example `layout_id`. A figure then selects one with `where`. If `cells` has no such column, all rows of the data table must belong to the maze that `cells` describes.
+The data table needs the same extra key columns, and a row belongs to the maze with equal values. A figure selects one maze with `where`. If the key is only `x` and `y`, all rows of the data table belong to the one maze that `cells` describes. Columns outside the key, such as a room name, have no effect.
 
 ## Stacking
 

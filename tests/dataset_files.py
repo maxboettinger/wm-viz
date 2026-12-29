@@ -26,12 +26,12 @@ def resource(folder, name, rows, key):
     return {"name": name, "path": f"{name}.csv", "schema": {"fields": fields, "primaryKey": key}}
 
 
-def dataset(folder, rows, key, cells=None, **header):
+def dataset(folder, rows, key, cells=None, cells_key=("x", "y"), **header):
     """`rows` as `metrics.csv`, `cells` as `cells.csv`, and the header with one entry per line."""
     folder.mkdir(parents=True, exist_ok=True)
     resources = [resource(folder, "metrics", rows, key)]
     if cells:
-        resources.append(resource(folder, "cells", cells, ["x", "y"]))
+        resources.append(resource(folder, "cells", cells, list(cells_key)))
     package = {"format_version": 1, "name": folder.name, **header, "resources": resources}
     (folder / "datapackage.json").write_text(json.dumps(package, indent=1))
     return folder

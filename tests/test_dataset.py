@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from dataset_files import curves, dataset, maps, quoted
+from dataset_files import cells, curves, dataset, map_rows, maps, quoted
 from wmviz.dataset import DatasetError, load, stack
 
 
@@ -48,6 +48,12 @@ def test_large_integers_stay_exact(tmp_path):
     header = folder / "datapackage.json"
     header.write_text(header.read_text().replace('"type": "number"', '"type": "integer"', 1))
     assert load(folder).distinct("step") == [2**53, 2**53 + 1]
+
+
+def test_the_data_must_say_which_maze_a_row_belongs_to(tmp_path):
+    layouts = [cell | {"layout": name} for name in "ab" for cell in cells()]
+    with pytest.raises(DatasetError, match=r"datapackage.json:\d+: .*layout"):
+        load(dataset(tmp_path / "data", map_rows(), ["arm", "step", "x", "y", "seed"], layouts, ["layout", "x", "y"]))
 
 
 def test_stacking_keeps_datasets_without_the_filtered_column(tmp_path):

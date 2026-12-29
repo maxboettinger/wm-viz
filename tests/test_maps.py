@@ -110,17 +110,32 @@ def test_nothing_overlaps_with_arrow_maze_and_notes(tmp_path):
     assert box.y1 <= tiles(fig)["rnd 300"].images[0].get_window_extent().y0
 
 
-def test_the_data_must_belong_to_one_maze(tmp_path):
-    layouts = [row | {"layout": name} for name in ("a", "b") for row in cells() if name == "a" or row["x"] < 3]
-    rows = [row | {"layout": name} for name in ("a", "b") for row in map_rows() if name == "a" or row["x"] < 3]
-    folder = dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed", "layout"], layouts)
-    header = folder / "datapackage.json"
-    text = header.read_text()
-    header.write_text(text[::-1].replace('"y"'[::-1], '"y", "layout"'[::-1], 1)[::-1])     # key of the cells table
+def test_the_cells_key_tells_mazes_apart(tmp_path):
+    def two(rows):
+        """The rows for layout a, and those of the left room for layout b."""
+        return [row | {"layout": name} for name in "ab" for row in rows if name == "a" or row["x"] < 3]
+
+    dataset(tmp_path / "data", two(map_rows()), ["arm", "step", "x", "y", "seed", "layout"],
+            two(cells()), ["layout", "x", "y"])
     with pytest.raises(DatasetError, match="2 mazes"):
         build(figure(tmp_path, BASE))
     fig = build(figure(tmp_path, BASE + '[where]\nlayout = "b"'))
     assert values(next(iter(tiles(fig).values()))).shape == (3, 3)
+
+
+def test_a_filter_drops_the_maze_of_a_stacked_dataset_with_its_rows(tmp_path):
+    left = [cell for cell in cells() if cell["x"] < 3]
+    for name, maze in (("a", cells()), ("b", left)):
+        rows = [row | {"layout": name} for row in map_rows() if name == "a" or row["x"] < 3]
+        dataset(tmp_path / name, rows, ["arm", "step", "x", "y", "seed"], maze)        # `cells` has no layout column
+    path = figure(tmp_path, BASE.replace('"data"', '["a", "b"]') + '[where]\nlayout = "b"')
+    assert values(next(iter(tiles(build(path)).values()))).shape == (3, 3)
+
+
+def test_other_columns_of_cells_do_not_split_the_maze(tmp_path):
+    rooms = [cell | {"room": "left" if cell["x"] < 3 else "right"} for cell in cells()]
+    dataset(tmp_path / "data", map_rows(), ["arm", "step", "x", "y", "seed"], rooms)
+    assert values(next(iter(tiles(build(figure(tmp_path, BASE))).values()))).shape == (3, 7)
 
 
 def test_values_outside_the_maze_and_notes_without_a_map_are_errors(tmp_path):
