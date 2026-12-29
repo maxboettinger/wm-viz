@@ -221,10 +221,14 @@ def _value(text: str, column: Column, place: str) -> Any:
         return text
     if not re.fullmatch(PATTERNS[column.type], text) or not math.isfinite(float(text)):
         raise DatasetError(f"{place}: {column.name} {text!r} is not a finite {column.type}")
-    whole = float(text).is_integer()
-    if column.name in ("x", "y") and not whole:
+    if column.type == "integer":
+        return int(text)                            # a float would round large ones
+    number = float(text)
+    if number.is_integer():
+        return int(number)                          # a method 100 is not labelled 100.0
+    if column.name in ("x", "y"):
         raise DatasetError(f"{place}: {column.name} {text!r} is not a whole number")
-    return int(float(text)) if whole else float(text)                 # a method 100 is not labelled 100.0
+    return number
 
 
 def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tuple[str, Row]]:
@@ -251,6 +255,8 @@ def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tu
                                    f"({', '.join(f'{name} {part}' for name, part in zip(key, identity))})")
             seen[identity] = reader.line_num
             yield place, row
+        if not seen:
+            raise DatasetError(f"{path}:{reader.line_num}: the table has no rows")
     except csv.Error as error:
         raise DatasetError(f"{path}:{reader.line_num}: {error}") from None
 

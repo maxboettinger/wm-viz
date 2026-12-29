@@ -10,7 +10,7 @@ from matplotlib.figure import Figure
 
 from .dataset import DatasetError, load, stack
 from .kinds import KINDS
-from .options import FigureError, StyleEntry, parse
+from .options import FigureError, StyleEntry, StyleFile, parse
 from .style import Style, wrap
 
 
@@ -23,17 +23,19 @@ def _toml(path: Path) -> dict[str, Any]:
 
 def _shared_styles(path: Path) -> dict[str, StyleEntry]:
     entries = _toml(path) if path.exists() else {}
-    if entries.keys() - {"styles"}:
-        raise FigureError(f"{path}: only [styles.<method>] tables belong here")
-    return {name: parse(StyleEntry, entry, f"styles.{name}") for name, entry in entries.get("styles", {}).items()}
+    try:
+        return parse(StyleFile, entries).styles
+    except FigureError as error:
+        raise FigureError(f"{path}: {error}") from None
 
 
 def build(path: Path) -> Figure:
     """The matplotlib figure that a figure file describes."""
     entries = _toml(path)
-    kind = KINDS.get(entries.get("kind"))
-    if kind is None:
-        raise FigureError(f"{path}: kind {entries.get('kind')!r} is not one of {', '.join(KINDS)}")
+    name = entries.get("kind")
+    if not isinstance(name, str) or name not in KINDS:
+        raise FigureError(f"{path}: kind {name!r} is not one of {', '.join(KINDS)}")
+    kind = KINDS[name]
     options = parse(kind.Options, entries)
     folders = [options.data] if isinstance(options.data, str) else options.data
     table = stack([load(path.parent / folder) for folder in folders]).where(options.where)

@@ -103,6 +103,13 @@ def test_check_refuses_an_unknown_cell_kind(tmp_path):
     assert "cells.csv:3" in refused(1, "check", folder)
 
 
+@pytest.mark.parametrize("name", ["metrics", "cells"])
+def test_check_refuses_a_table_without_rows(tmp_path, name):
+    file = maps(tmp_path / "data") / f"{name}.csv"
+    file.write_text(file.read_text().splitlines()[0] + "\n")
+    assert f"{name}.csv:1: the table has no rows" in refused(1, "check", tmp_path / "data")
+
+
 def test_check_refuses_a_cell_between_two_cells(tmp_path):
     folder = maps(tmp_path / "data")
     text = (folder / "cells.csv").read_text()
@@ -220,8 +227,16 @@ def test_draw_names_what_is_wrong_in_the_figure_file(tmp_path):
                          ("[styles.none]\nline = [0, 4]", ["styles.none"])):
         message = refused(2, "draw", figure(tmp_path, CURVES + extra))
         assert all(word in message for word in words), message
-    for text, word in (('kind = "pie"', "pie"), ("kind = pie", "line 1"), (CURVES.replace('y = "return"', ""), "y")):
+    for text, word in (('kind = "pie"', "pie"), ('kind = ["curves"]', "kind"), ("kind = pie", "line 1"), (CURVES.replace('y = "return"', ""), "y")):
         assert word in refused(2, "draw", figure(tmp_path, text))
+
+
+def test_draw_names_what_is_wrong_in_the_shared_styles(tmp_path):
+    curves(tmp_path / "data")
+    for text, word in (("styles = []", "styles"), ("[styles]\nnone = 3", "styles.none"), ("title = 'x'", "title")):
+        figure(tmp_path, text, "style.toml")
+        message = refused(2, "draw", figure(tmp_path, CURVES))
+        assert "style.toml" in message and word in message
 
 
 def test_draw_names_what_is_missing_in_the_data(tmp_path):

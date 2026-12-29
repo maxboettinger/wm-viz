@@ -35,11 +35,19 @@ def test_reduce_refuses_to_average_anything_but_seeds(tmp_path):
         table.reduce(("step",), "arm")
 
 
-def test_where_filters_rows_and_cells(tmp_path):
+def test_where_filters_rows(tmp_path):
     table = load(maps(tmp_path / "maps"))
     assert {row["step"] for row in table.where({"step": [100, 300]}).rows} == {100, 300}
-    left = table.where({"arm": "none", "x": [0, 1]})
-    assert {row["arm"] for row in left.rows} == {"none"} and {cell["x"] for cell in left.cells[0]} == {0, 1}
+    left = table.where({"arm": "none", "x": [0, 1]}).rows
+    assert {row["arm"] for row in left} == {"none"} and {row["x"] for row in left} == {0, 1}
+
+
+def test_large_integers_stay_exact(tmp_path):
+    rows = [{"arm": "a", "step": 2**53 + i, "seed": "0", "return": 1.0} for i in range(2)]
+    folder = dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    header = folder / "datapackage.json"
+    header.write_text(header.read_text().replace('"type": "number"', '"type": "integer"', 1))
+    assert load(folder).distinct("step") == [2**53, 2**53 + 1]
 
 
 def test_stacking_keeps_datasets_without_the_filtered_column(tmp_path):

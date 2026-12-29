@@ -19,14 +19,19 @@ class StyleEntry:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Options:
+class StyleFile:
+    """What a `style.toml` may hold."""
+    styles: dict[str, StyleEntry] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Options(StyleFile):
     """The options of every kind. A kind adds its own in a subclass."""
     kind: str
     data: str | list[str]
     where: dict[str, str | float | list[str | float]] = field(default_factory=dict)
     title: str | None = None
     footer: str | None = None
-    styles: dict[str, StyleEntry] = field(default_factory=dict)
 
 
 def parse[T](cls: type[T], entries: dict[str, Any], place: str = "") -> T:
