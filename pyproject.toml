@@ -2,8 +2,9 @@
 name = "wm-viz"
 version = "0.1.0"
 description = "Record → select → render: visualize wm agent episodes (Blender)"
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.12"
 dependencies = [
+    "matplotlib>=3.9",
     "numpy>=1.26",
     "typer>=0.12",
     "rich>=13",
@@ -13,14 +14,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-blender = ["bpy>=5"]
-figures = ["matplotlib>=3.7"]
+blender = ["bpy>=5.2; python_version == '3.13'"]
 
 [project.scripts]
 wmviz = "wmviz.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8", "matplotlib>=3.7"]
+dev = ["pytest>=8"]
 
 [build-system]
 requires = ["hatchling"]

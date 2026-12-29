@@ -62,18 +62,6 @@ def vstack(frames: Sequence[np.ndarray], gap: int = 4, gap_color: RGB = (0, 0, 0
     return out
 
 
-def grid(frames: Sequence[np.ndarray], cols: int, gap: int = 4) -> np.ndarray:
-    frames = [to_rgb(f) for f in frames]
-    h = max(f.shape[0] for f in frames)
-    w = max(f.shape[1] for f in frames)
-    blank = _canvas(h, w, (0, 0, 0))
-    rows = []
-    for i in range(0, len(frames), cols):
-        row = list(frames[i: i + cols]) + [blank] * (cols - len(frames[i: i + cols]))
-        rows.append(hstack(row, gap=gap))
-    return vstack(rows, gap=gap)
-
-
 def label(img: np.ndarray, text: str, height: int = 28, bg: RGB = (20, 20, 20), fg: RGB = (240, 240, 240)) -> np.ndarray:
     img = to_rgb(img)
     bar = Image.new("RGB", (img.shape[1], height), bg)
@@ -136,7 +124,3 @@ def split(left: np.ndarray, right: np.ndarray, divider: RGB = (255, 255, 255), d
     right_up = upscale(right, (rw, h))
     bar = _canvas(h, divider_px, divider)
     return hstack([left, bar, right_up], gap=0)
-
-
-def strip(images: Sequence[np.ndarray], labels: Sequence[str], gap: int = 8) -> np.ndarray:
-    return hstack([label(i, l) for i, l in zip(images, labels)], gap=gap, gap_color=(20, 20, 20))

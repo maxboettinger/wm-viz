@@ -230,11 +230,9 @@ def _default_out(idx: Index, row: IndexRow, suffix: str) -> Path:
     return Path("renders") / idx.run_name / f"ep{row.episode_id:06d}{suffix}"
 
 
-def _render_options(idx, row, out, *, engine, samples, res, preview, camera, assets, fps=24, frames_per_step=6,
-                    discrete=False, trail=False, heatmap=False, hud=False, still=None, save_blend=None,
-                    no_render=False, dream_layout="pip") -> dict:
-    """Validated `RenderConfig` kwargs (bad values exit 2); the defaults are the still-render shape shared by
-    `figure`, `_figure_images` and `timeline --video`. Imports nothing that needs bpy, so argument errors
+def _render_options(idx, row, out, *, engine, samples, res, preview, camera, assets, fps, frames_per_step,
+                    discrete, trail, heatmap, hud, still, save_blend, no_render, dream_layout) -> dict:
+    """Validated `RenderConfig` kwargs (bad values exit 2). Imports nothing that needs bpy, so argument errors
     are reported independently of the Blender check."""
     cams = tuple(c.strip() for c in camera.split(",") if c.strip())
     if not cams:
@@ -252,7 +250,7 @@ def _need_bpy():
     try:
         import bpy  # noqa: F401
     except ImportError:
-        _fail("Blender rendering needs bpy: run `uv sync --extra blender` (Python 3.11 only)")
+        _fail("Blender rendering needs bpy: run `uv sync --extra blender` (Python 3.13 only)")
 
 
 @app.command()
@@ -296,255 +294,6 @@ def render(target: str,
     console.print(f"wrote {result}")
 
 
-def _backend(name: str | None) -> str:
-    if name in ("blender", "mpl"):
-        return name
-    if name is not None:
-        _fail("--backend must be blender or mpl", 2)
-    try:
-        import bpy  # noqa: F401
-        return "blender"
-    except ImportError:
-        console.print("[dim]bpy not available — using --backend mpl[/dim]")
-        return "mpl"
-
-
-def _write_image(img, out: Path) -> None:
-    import imageio.v3 as iio
-    out.parent.mkdir(parents=True, exist_ok=True)
-    iio.imwrite(out, img)
-
-
-@app.command()
-def figure(target: str,
-           phase: Optional[str] = _PHASE, actor: Optional[str] = _ACTOR, after_step: Optional[int] = _AFTER,
-           before_step: Optional[int] = _BEFORE, success: Optional[bool] = _SUCCESS,
-           min_cells: Optional[int] = _MIN_CELLS, layout: Optional[str] = _LAYOUT,
-           best_return: bool = _BEST, most_cells: bool = _MOST, first_success: bool = _FSUCC,
-           first_door: bool = _FDOOR, first_key: bool = _FKEY, at_step: Optional[int] = _AT, latest: bool = _LATEST,
-           out: Optional[Path] = typer.Option(None, "--out", help="PNG path (required)"),
-           backend: Optional[str] = typer.Option(None, "--backend", help="blender | mpl (default: blender if bpy imports)"),
-           camera: str = typer.Option("topdown", "--camera", help="topdown | iso (blender backend)"),
-           keyframes: Optional[str] = typer.Option(None, "--keyframes", help="auto | 3,57,120 → labelled strip"),
-           trail: bool = typer.Option(True, "--trail/--no-trail"),
-           heatmap: bool = typer.Option(True, "--heatmap/--no-heatmap"),
-           preview: bool = typer.Option(False, "--preview"),
-           engine: str = typer.Option("eevee", "--engine"), samples: int = typer.Option(64, "--samples"),
-           res: str = typer.Option("1920x1080", "--res"),
-           assets: Optional[Path] = typer.Option(None, "--assets")):
-    """A still of one episode (top-down by default) with trail and heatmap; --keyframes makes a labelled strip."""
-    if out is None:
-        _fail("figure needs --out <path.png>", 2)
-    out = out.with_suffix(".png")
-    be = _backend(backend)
-    if be == "blender":
-        _need_bpy()
-    idx, row, ep = _target(target, _filters(phase, actor, after_step, before_step, success, min_cells, layout),
-                           best_return, most_cells, first_success, first_door, first_key, at_step, latest)
-    from .mpl import figure_image, keyframe_steps
-    try:      # any explicit --keyframes value is a spec, even "" (which fails like --milestones ",")
-        steps = keyframe_steps(row, ep, keyframes) if keyframes is not None else [(ep.length, "")]
-    except ValueError as e:
-        _fail(str(e), 2)
-    labels = [l for _, l in steps]
-    if keyframes is not None:
-        console.print("keyframes: " + ", ".join(labels))
-    if be == "mpl":
-        images = [figure_image(ep, step=s, trail=trail, heatmap=heatmap) for s, _ in steps]
-    else:
-        from .render import RenderConfig, render_still
-        cfg = RenderConfig(**_render_options(idx, row, out, engine=engine, samples=samples, res=res, preview=preview,
-                                             camera=camera, assets=assets, trail=trail, heatmap=heatmap))
-        images = [render_still(ep, row, cfg, s) for s, _ in steps]
-    from .compose import strip
-    img = images[0] if len(images) == 1 and keyframes is None else strip(images, labels)
-    _write_image(img, out)
-    console.print(f"wrote {out}")
-
-
-def _same_layout_or_fail(rows, force: bool) -> str:
-    from .aggregate import LayoutMismatch, same_layout
-    try:
-        return same_layout(rows, force=force)
-    except (LayoutMismatch, ValueError) as e:
-        _fail(str(e))
-
-
-def _milestones(s: str) -> list[int]:
-    try:
-        out = [int(v) for v in s.split(",") if v.strip()]
-    except ValueError:
-        _fail(f"--milestones must be a comma list of steps, got {s!r}", 2)
-    if not out:
-        _fail(f"--milestones must be a comma list of steps, got {s!r}", 2)
-    return out
-
-
-def _figure_images(idx, rows, backend: str, camera, preview, engine, samples, res, assets, out: Path):
-    """One still image per row; the blender backend gives each episode its own `<out stem>_<id>_frames/`
-    (derived from the real `--out`) so distinct episodes never share a frame cache — sharing one
-    fixed placeholder path made every episode's frames indistinguishable and collide across runs."""
-    from .mpl import figure_image
-    images = []
-    for row in rows:
-        ep = Episode.load(idx.path_of(row))
-        if backend == "mpl":
-            images.append(figure_image(ep))
-        else:
-            from .render import RenderConfig, render_still
-            ep_out = out.parent / f"{out.stem}_{row.episode_id:06d}.png"
-            opts = _render_options(idx, row, ep_out, engine=engine, samples=samples, res=res, preview=preview,
-                                   camera=camera, assets=assets, trail=True, heatmap=True)
-            images.append(render_still(ep, row, RenderConfig(**opts), ep.length))
-    return images
-
-
-def _hold_last(it, n):
-    """Yield `it`'s items, then repeat its last item until `n` total have been yielded — freezes a
-    shorter animation on its last frame instead of ending early, for `--video`'s synced tiling. Callers
-    pass `n = max(len(...) for ... in ...)` across the tiled sequences, so `n` never truncates `it`."""
-    last = None
-    count = 0
-    for item in it:
-        last = item
-        count += 1
-        yield item
-    for _ in range(n - count):
-        yield last
-
-
-@app.command()
-def timeline(run: str,
-             seed: int = typer.Option(..., "--seed", help="eval/coverage-eval seed (fixed layout)"),
-             milestones: str = typer.Option(..., "--milestones", help="comma list of env steps"),
-             out: Path = typer.Option(..., "--out", help="png (or mp4 with --video)"),
-             phase: str = typer.Option("coverage_eval", "--phase"),
-             backend: Optional[str] = typer.Option(None, "--backend"),
-             video: bool = typer.Option(False, "--video", help="tile the animations in sync instead of stills"),
-             camera: str = typer.Option("topdown", "--camera"),
-             preview: bool = typer.Option(False, "--preview"), force: bool = typer.Option(False, "--force"),
-             engine: str = typer.Option("eevee", "--engine"), samples: int = typer.Option(64, "--samples"),
-             res: str = typer.Option("1920x1080", "--res"), fps: int = typer.Option(24, "--fps"),
-             assets: Optional[Path] = typer.Option(None, "--assets")):
-    """Exploration over training: the seed-S episode nearest each milestone, as a labelled strip (or tiled video)."""
-    from .aggregate import nearest_to_milestones
-    idx = _index(run)
-    rows = apply_filters(idx.rows, Filters(phase=phase, layout=f"seed:{seed}"))
-    if not rows:
-        _fail(f"{run} has no {phase} episodes with seed {seed}" + _no_match_hint(idx, rows))
-    picked = nearest_to_milestones(rows, _milestones(milestones))
-    _same_layout_or_fail(picked, force)
-    labels = [f"step {r.start_step}" for r in picked]
-    console.print("episodes: " + ", ".join(f"{r.ref(idx.run_name)} ({l})" for r, l in zip(picked, labels)))
-    be = _backend(backend)
-    if video and be == "mpl":
-        _fail("--video needs the Blender backend (uv sync --extra blender)")
-    if be == "blender":
-        _need_bpy()
-    from .compose import grid, label, strip
-    if not video:
-        out = out.with_suffix(".png")
-        images = _figure_images(idx, picked, be, camera, preview, engine, samples, res, assets, out)
-        _write_image(strip(images, labels), out)
-    else:
-        from .render import RenderConfig, frames_composited, write_mp4
-        seqs = []
-        for row in picked:
-            ep = Episode.load(idx.path_of(row))
-            ep_out = out.parent / f"{out.stem}_{row.episode_id:06d}.mp4"
-            opts = _render_options(idx, row, ep_out, engine=engine, samples=samples, res=res, preview=preview,
-                                   camera=camera, assets=assets, fps=fps, trail=True, heatmap=True)
-            # each frames_composited() call renders its episode fully to disk before the next
-            # build() resets the scene for the following episode — sequential by construction.
-            seqs.append(frames_composited(ep, row, RenderConfig(**opts)))
-        n = max(count for count, _ in seqs)
-        held = [_hold_last(it, n) for _, it in seqs]
-        cols = min(len(seqs), 3)
-        frames = (grid([label(next(h), l) for h, l in zip(held, labels)], cols=cols) for _ in range(n))
-        out = out.with_suffix(".mp4")
-        write_mp4(frames, out, fps)
-    console.print(f"wrote {out}")
-
-
-def _heatmap_rows(run: str, layout, until_step, phase, actor, force) -> tuple[Index, list[IndexRow]]:
-    """Episodes of `run` that go into one heatmap (all on one layout unless `force`)."""
-    idx = _index(run)
-    rows = apply_filters(idx.rows, Filters(phase=phase, actor=actor, layout=layout))
-    if until_step is not None:
-        rows = [r for r in rows if r.end_step <= until_step]
-    if not rows:
-        _fail(f"{run}: no episodes match" + (f" --layout {layout}" if layout else "") + _no_match_hint(idx, rows))
-    _same_layout_or_fail(rows, force)
-    return idx, rows
-
-
-def _heatmap_image(idx, rows, backend: str, animate: bool, out: Path, preview, engine, samples, res, fps, assets):
-    """One heatmap image of `rows` — or, with `animate` (blender only), `(frame count, lazy frames)`."""
-    from .aggregate import accumulate
-    eps = [(r, Episode.load(idx.path_of(r))) for r in rows]
-    lay = eps[0][1].layout
-    counts = accumulate([e for _, e in eps], lay.width, lay.height)
-    if backend == "mpl":
-        assert not animate, "the caller rejects --animate on the mpl backend"
-        from .mpl import heatmap_image
-        return heatmap_image(lay, counts)
-    from .render import RenderConfig, render_heatmap_frames, render_heatmap_still
-    cfg = RenderConfig(out=out, engine=engine, samples=samples, res=_parse_res(res), fps=fps, preview=preview,
-                       hud=True, assets=assets, extra={"n_episodes": len(eps)})
-    if animate:
-        return render_heatmap_frames(lay, eps, cfg)
-    return render_heatmap_still(lay, counts, cfg)
-
-
-@app.command()
-def heatmap(run: str,
-            out: Path = typer.Option(..., "--out", help="png (mp4 with --animate)"),
-            layout: Optional[str] = _LAYOUT,
-            until_step: Optional[int] = typer.Option(None, "--until-step", help="only episodes that ended by this step"),
-            phase: Optional[str] = _PHASE, actor: Optional[str] = _ACTOR,
-            animate: bool = typer.Option(False, "--animate", help="floor fills in episode by episode (mp4)"),
-            compare: Optional[str] = typer.Option(None, "--compare", help="second run, same layout, side by side"),
-            backend: Optional[str] = typer.Option(None, "--backend"),
-            preview: bool = typer.Option(False, "--preview"), force: bool = typer.Option(False, "--force"),
-            engine: str = typer.Option("eevee", "--engine"), samples: int = typer.Option(64, "--samples"),
-            res: str = typer.Option("1920x1080", "--res"), fps: int = typer.Option(6, "--fps"),
-            assets: Optional[Path] = typer.Option(None, "--assets")):
-    """Visit counts accumulated over the selected episodes of one layout, as a Blender (or matplotlib) still;
-    --animate fills the floor in episode by episode (mp4), --compare RUN2 puts a second run side by side."""
-    be = _backend(backend)
-    if animate and be == "mpl":
-        _fail("--animate needs the Blender backend (uv sync --extra blender)")
-    if be == "blender":
-        _need_bpy()
-    runs = [run] + ([compare] if compare else [])
-    selected = []
-    for name in runs:
-        idx, rows = _heatmap_rows(name, layout, until_step, phase, actor, force)
-        console.print(f"{name}: {len(rows)} episodes on layout {rows[0].layout_hash[:8]}")
-        selected.append((idx, rows))
-    if compare:
-        _same_layout_or_fail([r for _, rows in selected for r in rows], force)
-    from .compose import hstack, label
-    # a compared run renders into its own `<out stem>_<run>` frames cache, so the two never share PNGs;
-    # with --animate each call renders its run fully to disk before the next one resets the scene.
-    results = [_heatmap_image(idx, rows, be, animate, out if len(runs) == 1 else out.with_stem(f"{out.stem}_{name}"),
-                              preview, engine, samples, res, fps, assets)
-               for name, (idx, rows) in zip(runs, selected)]
-
-    def tiled(images):
-        return images[0] if not compare else hstack([label(im, name) for im, name in zip(images, runs)], gap=8)
-
-    if animate:
-        from .render import write_mp4
-        n = max(count for count, _ in results)
-        held = [_hold_last(it, n) for _, it in results]
-        out = write_mp4((tiled([next(h) for h in held]) for _ in range(n)), out.with_suffix(".mp4"), fps)
-    else:
-        out = out.with_suffix(".png")
-        _write_image(tiled(results), out)
-    console.print(f"wrote {out}")
-
-
 @app.command()
 def show(ref: str, png: Optional[Path] = typer.Option(None, "--png", help="also write a PNG preview")):
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
@@ -564,8 +313,4 @@ def show(ref: str, png: Optional[Path] = typer.Option(None, "--png", help="also 
     console.print(ascii_map(ep))
     console.print("[dim]# wall  D door  K key  G goal  S start  E end  digits = visits[/dim]")
     if png is not None:
-        try:
-            out = save_png(ep, png)
-        except RuntimeError as e:
-            _fail(str(e))
-        console.print(f"wrote {out}")
+        console.print(f"wrote {save_png(ep, png)}")

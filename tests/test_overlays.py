@@ -9,9 +9,8 @@ pytestmark = pytest.mark.slow
 
 from mathutils import Vector  # noqa: E402
 
-from wmviz.aggregate import visit_counts  # noqa: E402
 from wmviz.animate import AnimConfig, animate, step_frame  # noqa: E402
-from wmviz.overlays import add_heatmap, add_trail, heat_color, set_heatmap_static, time_color  # noqa: E402
+from wmviz.overlays import add_heatmap, add_trail, heat_color, time_color  # noqa: E402
 from wmviz.render import RenderConfig, build  # noqa: E402
 from wmviz.scene.base import reset_scene  # noqa: E402
 from wmviz.scene.minigrid import build_scene, cell_center  # noqa: E402
@@ -74,13 +73,6 @@ def test_heatmap_keyframes_tile_colours():
     assert tuple(sc.floor[never].color[:3]) == (0.0, 0.0, 0.0)
 
 
-def test_static_heatmap_and_build_wiring():
-    reset_scene()
-    ep = _ep()
-    sc = build_scene(ep.layout)
-    counts = visit_counts(ep.agent_pos, ep.layout.width, ep.layout.height)
-    set_heatmap_static(sc, counts)
-    hot = max(sc.floor, key=lambda c: counts[c])
-    assert sc.floor[hot].color[0] == pytest.approx(1.0)
-    sc2, _, _ = build(ep, RenderConfig(out=Path("x.mp4"), preview=True, trail=True, heatmap=True))
+def test_build_adds_the_overlays():
+    build(_ep(), RenderConfig(out=Path("x.mp4"), preview=True, trail=True, heatmap=True))
     assert "Trail" in bpy.data.collections and len(bpy.data.collections["Trail"].objects) > 0

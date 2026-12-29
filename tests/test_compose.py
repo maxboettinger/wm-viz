@@ -1,7 +1,7 @@
 """wmviz/compose.py — PIL/numpy post-processing (no bpy)."""
 import numpy as np
 
-from wmviz.compose import grid, hstack, hud, label, pip, split, strip, to_rgb, upscale, vstack
+from wmviz.compose import hstack, hud, label, pip, split, to_rgb, upscale, vstack
 
 
 def _img(h, w, v):
@@ -19,10 +19,8 @@ def test_hstack_pads_and_gaps():
     assert (out[:, 4:6] == 9).all() and (out[:6, 6:] == 2).all() and (out[6:, 6:] == 9).all()
 
 
-def test_vstack_and_grid_shapes():
+def test_vstack_shape():
     assert vstack([_img(3, 4, 1), _img(2, 4, 2)], gap=1).shape == (6, 4, 3)
-    g = grid([_img(2, 2, 1)] * 5, cols=2, gap=0)
-    assert g.shape == (6, 4, 3) and (g[4:, 2:] == 0).all()     # 3 rows, last tile padded black
 
 
 def test_label_adds_a_bar_with_text():
@@ -55,11 +53,6 @@ def test_split_upscales_right_and_colours_divider():
     out = split(_img(60, 90, 1), _img(6, 6, 2), divider=(0, 0, 255), divider_px=4)
     assert out.shape == (60, 90 + 4 + 60, 3)
     assert (out[:, 90:94] == (0, 0, 255)).all() and (out[:, 94:] == 2).all()
-
-
-def test_strip_labels_each_image():
-    out = strip([_img(10, 10, 1), _img(10, 10, 2)], ["a", "b"], gap=0)
-    assert out.shape[1] == 20 and out.shape[0] > 10
 
 
 def test_pip_border_px_zero_keeps_inset_pixels():

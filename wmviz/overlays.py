@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import bpy
-import numpy as np
 
 from .aggregate import cumulative_visit_counts
 from .animate import AnimConfig, step_frame
@@ -80,9 +79,3 @@ def add_heatmap(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
             tile.keyframe_insert("color", frame=step_frame(t, cfg))
             prev = c
         set_interpolation(tile, True, data_path="color")
-
-
-def set_heatmap_static(sc: SceneObjects, counts: np.ndarray) -> None:
-    peak = max(int(np.asarray(counts).max()), 1)
-    for cell, tile in sc.floor.items():
-        tile.color = heat_color(int(counts[cell[0], cell[1]]) / peak)

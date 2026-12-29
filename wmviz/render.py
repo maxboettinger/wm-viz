@@ -4,11 +4,10 @@ interrupted render resumes — but only frames of the same settings: `<out stem>
 holds the RenderConfig fingerprint and a mismatching frames directory is wiped first."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -45,7 +44,6 @@ class RenderConfig:
     no_render: bool = False
     assets: Path | None = None
     dream_layout: str = "pip"
-    extra: dict = field(default_factory=dict)      # free-form (JSON-safe), used by figure/heatmap
 
     @property
     def anim(self):
@@ -70,7 +68,7 @@ class RenderConfig:
         return {"resolution": list(self.resolution), "engine": self.engine, "samples": int(self.samples),
                 "frames_per_step": a.frames_per_step, "discrete": bool(a.discrete),
                 "cameras": list(self.cameras), "trail": bool(self.trail), "heatmap": bool(self.heatmap),
-                "assets": None if self.assets is None else str(self.assets), "extra": self.extra}
+                "assets": None if self.assets is None else str(self.assets)}
 
 
 def prepare_frames_root(cfg: RenderConfig) -> Path:
@@ -209,22 +207,6 @@ def _still_frame(ep: Episode, row: IndexRow, cfg: RenderConfig, cams, step: int)
     return next(iter(_composited(ep, row, cfg, cams, [f])))
 
 
-def render_still(ep: Episode, row: IndexRow, cfg: RenderConfig, step: int) -> np.ndarray:
-    _, cams, _ = build(ep, cfg)
-    return _still_frame(ep, row, cfg, cams, step)
-
-
-def frames_composited(ep: Episode, row: IndexRow, cfg: RenderConfig) -> tuple[int, Iterable[np.ndarray]]:
-    """Renders every frame of the episode's animation to disk eagerly (resumable, same as `_composited`),
-    then returns `(frame count, a lazy iterator that composites one frame at a time from disk)` — so a
-    caller tiling several episodes' animations together (`timeline --video`) never holds more than one
-    composited frame per episode in memory, instead of the whole animation."""
-    _, cams, last = build(ep, cfg)
-    frames = range(1, last + 1)
-    per_cam = _render_all(ep, row, cfg, cams, frames)
-    return len(frames), _compose_from_disk(per_cam, ep, row, cfg, frames)
-
-
 def render_episode(ep: Episode, row: IndexRow, cfg: RenderConfig) -> Path:
     from .scene.base import save_blend
 
@@ -241,92 +223,3 @@ def render_episode(ep: Episode, row: IndexRow, cfg: RenderConfig) -> Path:
         iio3.imwrite(out.with_suffix(".png"), _still_frame(ep, row, cfg, cams, cfg.still))
         return out.with_suffix(".png")
     return write_mp4(_composited(ep, row, cfg, cams, range(1, last + 1)), out.with_suffix(".mp4"), cfg.fps)
-
-
-def _heatmap_scene(layout, cfg: RenderConfig):
-    """Reset Blender and build `layout` with the agent hidden and the static top-down camera — the
-    scene shared by both heatmap renders. No episode is animated: the floor tiles carry the picture."""
-    from .cameras import add_camera
-    from .scene.base import configure_render, keyframe_hidden, reset_scene
-    from .scene.minigrid import build_scene
-    reset_scene()
-    sc = build_scene(layout, assets=cfg.assets)
-    keyframe_hidden(sc.agent, 1, True)
-    cam = add_camera("topdown", layout, None, cfg.anim)
-    configure_render(cfg.engine, cfg.samples, cfg.resolution, cfg.fps)
-    return sc, cam
-
-
-def _keyed(cfg: RenderConfig, *arrays: np.ndarray, **more) -> RenderConfig:
-    """`cfg` whose fingerprint also carries a digest of `arrays` (plus `more`). Heatmap frames depend on
-    the selected episodes' counts, not only on the render settings, so a reused `--out` must not
-    resume the frames of a different selection — the digest makes `prepare_frames_root` wipe them."""
-    h = hashlib.sha1()
-    for a in arrays:
-        h.update(np.ascontiguousarray(a, dtype=np.int64).tobytes())
-    return replace(cfg, extra={**cfg.extra, "content": h.hexdigest()[:16], **more})
-
-
-def render_heatmap_still(layout, counts: np.ndarray, cfg: RenderConfig) -> np.ndarray:
-    """One top-down frame of `layout` with `counts` (W×H visits) painted on the floor tiles."""
-    from .overlays import set_heatmap_static
-    cfg = _keyed(cfg, counts)
-    sc, cam = _heatmap_scene(layout, cfg)
-    set_heatmap_static(sc, counts)
-    prepare_frames_root(cfg)
-    path = render_frames(cam, [1], cfg.frames_dir("heatmap_still"))[0]
-    img = iio3.imread(path)[:, :, :3]
-    if cfg.hud:
-        img = hud(img, [f"{int(counts.sum())} visits over {cfg.extra.get('n_episodes', '?')} episodes"])
-    return img
-
-
-def render_heatmap_frames(layout, episodes: Sequence[tuple[IndexRow, Episode]], cfg: RenderConfig,
-                          frames_per_episode: int = 6) -> tuple[int, Iterable[np.ndarray]]:
-    """The floor fills in episode by episode (in `start_step` order): every tile is keyed black at frame 1
-    and episode i's cumulative counts at `1 + (i + 1) * frames_per_episode`, with LINEAR interpolation
-    (Blender's default Bezier would ease in and out). Frames `2 .. 1 + n * frames_per_episode` are
-    rendered, so block i (frames `2 + i * fpe .. 1 + (i + 1) * fpe`) shows episode i's visits fading in
-    evenly and ends with them fully painted; the HUD of frame f names episode `(f - 2) // fpe`. Renders
-    every frame to disk eagerly (resumable), then returns `(frame count, a lazy iterator reading one PNG
-    at a time and applying the HUD)` — same contract as `frames_composited`, so tiling two runs
-    (`--compare`) never holds a whole animation in memory."""
-    import bpy
-    from .aggregate import visit_counts
-    from .overlays import heat_color
-    from .scene.base import set_linear
-    sc, cam = _heatmap_scene(layout, cfg)
-    episodes = sorted(episodes, key=lambda re: (re[0].start_step, re[0].episode_id))
-    W, H = layout.width, layout.height
-    total = np.zeros((W, H), np.int64)
-    cum = []
-    for _, ep in episodes:
-        total = total + visit_counts(ep.agent_pos, W, H)
-        cum.append(total.copy())
-    # `first_frame` is part of the fingerprint: frames rendered by the old keying (episode i complete
-    # at 1 + i * fpe) share file names with these and must not be resumed.
-    cfg = _keyed(cfg, np.stack(cum), frames_per_episode=int(frames_per_episode), first_frame=2)
-    peak = max(int(cum[-1].max()), 1)
-    for tile in sc.floor.values():
-        tile.color = heat_color(0.0)
-        tile.keyframe_insert("color", frame=1)
-    for i, counts in enumerate(cum):
-        f = 1 + (i + 1) * frames_per_episode
-        for cell, tile in sc.floor.items():
-            tile.color = heat_color(int(counts[cell[0], cell[1]]) / peak)
-            tile.keyframe_insert("color", frame=f)
-    for tile in sc.floor.values():
-        set_linear(tile)
-    n = len(episodes)
-    last = 1 + n * frames_per_episode
-    bpy.context.scene.frame_end = last
-    prepare_frames_root(cfg)
-    paths = render_frames(cam, range(2, last + 1), cfg.frames_dir("heatmap_anim"))
-
-    def frames():
-        for k, path in enumerate(paths):                  # frame 2 + k belongs to episode k // fpe
-            row = episodes[k // frames_per_episode][0]
-            img = iio3.imread(path)[:, :, :3]
-            yield hud(img, [f"step {row.start_step}", f"{k // frames_per_episode + 1}/{n} episodes"]) if cfg.hud else img
-
-    return n * frames_per_episode, frames()

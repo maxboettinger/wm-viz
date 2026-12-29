@@ -16,17 +16,14 @@ terminal, as a PNG, or as a rendered Blender animation.
 *`wmviz render doorkey6x6/ep000004 --preview --trail --heatmap --hud --still 327`
 — rendered against `tests/fixtures`, 960×540, no camera tricks.*
 
-Rendering is implemented: `wmviz render` produces Blender animations and
-stills, and `figure`/`timeline`/`heatmap` build static and animated
-figures on top of it. `figure`, `timeline` and `heatmap` stills also run
-through a matplotlib fallback that needs no Blender (`render` itself, and
-`timeline --video`/`heatmap --animate`, need `bpy`).
+`wmviz render` produces Blender animations and stills. It is the only
+command that needs Blender's `bpy` package.
 
 ## Installation
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.11 (pinned, because
-the Blender `bpy` wheel only exists for 3.11 — this repo was verified
-against `bpy` 5.0.1).
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. `render`
+needs Python 3.13, the only version that current `bpy` wheels support. The
+checked-in `.python-version` selects it.
 
 ```bash
 git clone https://github.com/maxboettinger/wm-viz
@@ -37,16 +34,13 @@ uv sync --extra blender --group dev     # everything: CLI, reader, previews, ren
 Smaller installs:
 
 ```bash
-uv sync --group dev          # CLI, reader, ASCII + PNG previews, tests — no Blender
-uv sync --extra figures      # matplotlib PNG previews only, no dev group
-uv sync --extra blender      # bpy — needed for `render`/`figure`/`timeline`/`heatmap`'s Blender backend
+uv sync --group dev          # everything except `render`, plus the tests
+uv sync --extra blender      # adds bpy for `render` (Python 3.13 only)
 ```
 
 Run the CLI with `uv run wmviz …`, or activate the venv and call `wmviz`
 directly.
 
-Without `bpy`, `figure`, `timeline` and `heatmap` still work through
-`--backend mpl` (or fall back to it automatically); `render` needs `bpy`.
 For manual tweaking, `wmviz render … --save-blend out.blend --no-render`
 stops after writing the scene — no render, no mp4 — so you can open
 `out.blend` in Blender ≥ 5.0 and look around, move lights, or hand-render
@@ -104,15 +98,9 @@ Rendering, once `bpy` is installed (`uv sync --extra blender`):
 ```bash
 wmviz render doorkey6x6/ep000004 --preview --trail --hud            # mp4, ~0.35 s/frame
 wmviz render doorkey6x6 --first-success --camera follow,topdown --still 120 --out key.png
-wmviz figure doorkey6x6/ep000004 --keyframes auto --out strip.png     # key / door / goal / end
-wmviz timeline multiroom-n4s5 --seed 2000 --milestones 0,400,800 --out timeline.png
-wmviz heatmap multiroom-n4s5 --layout seed:2000 --out heat.png
 ```
 
-All five were run once against `tests/fixtures` before going into this
-README (`--backend mpl` on `figure`/`timeline`/`heatmap` skips Blender
-entirely if you don't have `bpy`). The `render` line above writes an mp4;
-`--still N` (used on the second line) writes a PNG for step `N` instead.
+The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 
 ## Command reference
 
@@ -123,25 +111,11 @@ entirely if you don't have `bpy`). The `render` line above writes an mp4;
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
 | `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
-| `wmviz figure TARGET` | One still of an episode (top-down, trail + heatmap on by default); `--keyframes auto\|3,57,120` composes a labelled strip instead of a single image |
-| `wmviz timeline RUN` | The seed-`S` episode of `--phase` (default `coverage_eval`) nearest each `--milestones` step, as a labelled strip; `--video` tiles the animations in sync instead |
-| `wmviz heatmap RUN` | Visit counts accumulated over the selected episodes of one layout (`--phase`, `--actor`, `--until-step N` for "episodes that ended by step N" narrow the selection); `--animate` fills the floor in episode by episode (mp4, each episode's visits blending in linearly over 6 frames), `--compare RUN2` puts a second run side by side |
 
-`render` and `figure` take a `TARGET`: either `<run>/ep000123` directly, or
-a run name plus the filters and one selector below. `timeline` and
-`heatmap` instead take a `RUN` and pick episodes themselves — by
-milestone/seed or by layout, see their rows above — so the filters and
-selectors below don't apply to them (`heatmap` takes its own `--phase`/
-`--actor`). Episode references look like `<run>/ep000123`; `<run>/123` is
-accepted too.
+`render` takes a `TARGET`: either `<run>/ep000123` directly, or a run name
+plus the filters and one selector below. `<run>/123` is accepted too.
 
-`timeline` and `heatmap` both aggregate several episodes onto one layout;
-if the selected episodes don't all share a `layout_hash` (mixing training
-episodes, which reset to a random layout each time, is the usual cause),
-both refuse with a hint listing the layouts involved — pass `--force` to
-aggregate across layouts anyway.
-
-**Filters** (shared by `list`, `pick`, `render`, `figure`):
+**Filters** (shared by `list`, `pick`, `render`):
 
 | Option | Keeps episodes that… |
 |---|---|
@@ -157,7 +131,7 @@ aggregate across layouts anyway.
 (default `episode_id`, descending; `--asc` flips it; `--limit` caps rows,
 default 50).
 
-**Selectors** (`pick`, and `render`/`figure` in place of a `<run>/ep000123`
+**Selectors** (`pick`, and `render` in place of a `<run>/ep000123`
 target — exactly one):
 
 | Selector | Picks the episode with… |
@@ -348,17 +322,17 @@ this file contract.
 wmviz/trace/reader.py     Index, IndexRow, Episode, Layout, parse_ref, find_runs
 wmviz/trace/selectors.py  Filters, apply_filters, sort_rows, pick
 wmviz/preview.py          ascii_map, save_png
-wmviz/compose.py          strips, grids, labels, HUD, picture-in-picture, split view (no bpy)
-wmviz/aggregate.py        visit-count aggregation, same-layout grouping (no bpy)
-wmviz/grid.py             MiniGrid palette and heading vectors shared by mpl and the bpy layer (no bpy)
-wmviz/mpl.py              matplotlib backend for figure/timeline/heatmap (no bpy)
+wmviz/compose.py          stacking, labels, HUD, picture-in-picture, split view (no bpy)
+wmviz/aggregate.py        cumulative visit counts for the heatmap overlay (no bpy)
+wmviz/grid.py             MiniGrid palette and heading vectors shared by mpl.py and the bpy layer
+wmviz/mpl.py              matplotlib drawing behind save_png (no bpy)
 wmviz/scene/base.py       Style, materials, asset-library lookup, F-curve helpers (bpy)
 wmviz/scene/minigrid.py   build_scene: layout → Blender objects (bpy)
 wmviz/animate.py          keyframes agent, doors, carried key (bpy)
 wmviz/cameras.py          topdown/follow/fpv/orbit/iso presets (bpy)
 wmviz/overlays.py         trail, heatmap overlays (bpy)
 wmviz/render.py           RenderConfig, frame rendering, resume, mp4 (bpy at call time)
-wmviz/cli.py              the wmviz command (runs, list, pick, show, render, figure, timeline, heatmap)
+wmviz/cli.py              the wmviz command (runs, list, pick, show, render)
 scripts/trim_trace.py     trims a full wm trace down to a small fixture
 tests/                    unit tests + contract tests against real wm traces
 tests/fixtures/           three real, trimmed runs, one of them dream episodes (see tests/fixtures/README.md)
@@ -368,8 +342,7 @@ Modules under `wmviz/scene/` plus `animate.py`, `cameras.py` and
 `overlays.py` import `bpy` at module scope — they *are* the Blender layer.
 `cli.py` and `render.py` import those modules lazily, inside functions,
 never at their own module scope, so `import wmviz`/`wmviz.cli` and every
-command except `render` (and `timeline --video`/`heatmap --animate`) work
-without Blender installed.
+command except `render` work without Blender installed.
 
 ## Development
 
