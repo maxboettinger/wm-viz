@@ -1,5 +1,3 @@
-import pytest
-
 from wmviz.preview import ascii_map, save_png
 from wmviz.trace import Episode, Index
 
@@ -30,6 +28,5 @@ def test_ascii_map_visit_counts(run_dir):
 
 
 def test_save_png(run_dir, tmp_path):
-    pytest.importorskip("matplotlib")
     out = save_png(_ep(run_dir, 3), tmp_path / "ep.png")
     assert out.exists() and out.stat().st_size > 1000

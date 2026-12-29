@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 from .grid import COLOR_RGB  # noqa: F401  (re-exported)
-from .mpl import _plt, draw_agent, draw_layout, draw_trail, new_axes
+from .mpl import draw_agent, draw_layout, draw_trail, new_axes
 from .trace.reader import Episode
 
 
@@ -49,5 +49,4 @@ def save_png(ep: Episode, out: Path | str, cell_px: int = 32) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, bbox_inches="tight", pad_inches=0.05)
-    _plt().close(fig)
     return out

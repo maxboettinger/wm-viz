@@ -1,0 +1,156 @@
+"""Curve figures, read back from the matplotlib artists."""
+import numpy as np
+import pytest
+from matplotlib.colors import to_rgba
+
+import wmviz.figure
+from dataset_files import curve_rows, curves, dataset, figure, quoted
+from wmviz.figure import build, draw
+
+BASE = 'kind = "curves"\ndata = "data"\ny = "return"\nline = "arm"\n'
+
+
+def lines(axis, label):
+    """The mean line or mark of a method: its (x, y) values."""
+    found = [line for line in axis.lines if line.get_label() == label]
+    assert len(found) == 1
+    return found[0]
+
+
+def legend(fig):
+    (box,) = fig.legends
+    return [text.get_text() for text in box.get_texts()]
+
+
+def test_means_and_bands(tmp_path):
+    curves(tmp_path / "data")
+    (axis,) = build(figure(tmp_path, BASE)).axes
+    rnd = lines(axis, "rnd")
+    assert list(rnd.get_xdata()) == [0, 100, 200] and list(rnd.get_ydata()) == [1, 3, 5]
+    bands = [set(map(tuple, band.get_paths()[0].vertices)) for band in axis.collections]
+    assert {(100, 2), (100, 4), (200, 4), (200, 6)} <= bands[1]
+    assert len(axis.lines) == 2                                       # no line per seed
+    assert axis.get_xlabel() == "Environment steps" and axis.get_ylabel() == "Average return"
+
+
+def test_standard_deviation_band(tmp_path):
+    curves(tmp_path / "data")
+    (axis,) = build(figure(tmp_path, BASE + 'band = "std"')).axes
+    heights = axis.collections[1].get_paths()[0].vertices
+    assert max(heights[heights[:, 0] == 100][:, 1]) == pytest.approx(3 + np.std([2, 3, 4]))
+
+
+def test_seed_lines_skip_missing_values(tmp_path):
+    rows = [row for row in curve_rows(("none",)) if row["seed"] != "mean"]
+    rows[4]["return"] = None                                          # step 100, seed 1
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    (axis,) = build(figure(tmp_path, BASE + "seeds = true")).axes
+    thin = [line for line in axis.lines if line.get_label() != "none"]
+    assert [list(line.get_xdata()) for line in thin] == [[0, 100, 200], [0, 200], [0, 100, 200]]
+    assert list(lines(axis, "none").get_ydata()) == [1, 2, 3]         # step 100 averages seeds 0 and 2
+
+
+def test_long_lines_carry_a_marker_on_some_points(tmp_path):
+    dataset(tmp_path / "data", curve_rows(steps=range(50)), ["arm", "step", "seed"])
+    (axis,) = build(figure(tmp_path, BASE + '[styles.rnd]\nmarker = "o"')).axes
+    assert lines(axis, "rnd").get_markevery() == 5 and len(lines(axis, "rnd").get_xdata()) == 50
+
+
+def test_a_single_step_puts_methods_side_by_side(tmp_path):
+    dataset(tmp_path / "data", curve_rows(steps=(200,)), ["arm", "step", "seed"])
+    (axis,) = build(figure(tmp_path, BASE + "[styles.none]\n[styles.absent]\n[styles.rnd]")).axes
+    none, rnd = lines(axis, "none"), lines(axis, "rnd")
+    assert (list(none.get_xdata()), list(none.get_ydata())) == ([0], [3])
+    assert (list(rnd.get_xdata()), list(rnd.get_ydata())) == ([2], [5])                # slot 1 stays empty
+    ranges = [path.vertices.tolist() for lines_ in axis.collections for path in lines_.get_paths()]
+    assert ranges == [[[0, 2], [0, 4]], [[2, 4], [2, 6]]]
+    dots = [line for line in axis.lines if len(line.get_ydata()) == 3]
+    assert [list(line.get_ydata()) for line in dots] == [[2, 3, 4], [4, 5, 6]]
+    assert dots[0].get_markersize() < none.get_markersize()
+    assert axis.get_xlabel() == "Environment steps: 200"
+
+
+def test_paper_numbers_are_labelled_points_and_never_averaged(tmp_path):
+    curves(tmp_path / "data")
+    quoted(tmp_path / "paper")
+    fig = build(figure(tmp_path, BASE.replace('"data"', '["data", "paper"]')))
+    (axis,) = fig.axes
+    assert [text.get_text() for text in axis.texts] == ["paper"] and axis.texts[0].xy == (150, 2.5)
+    (point,) = [line for line in axis.lines if list(line.get_xdata()) == [150]]
+    assert list(point.get_ydata()) == [2.5]
+    assert legend(fig) == ["none", "rnd"]                             # the point carries its own label
+
+
+def test_two_papers_may_report_the_same_method_at_the_same_step(tmp_path):
+    rows = [{"arm": "rnd", "source": source, "step": 100, "return": value}
+            for source, value in (("first", 2.0), ("second", 4.0), ("third", None))]
+    dataset(tmp_path / "data", rows, ["arm", "source", "step"])
+    (axis,) = build(figure(tmp_path, BASE)).axes
+    assert [text.xy for text in axis.texts] == [(100, 2), (100, 4)]
+    assert [text.get_text() for text in axis.texts] == ["rnd", "rnd"]
+
+
+def test_a_method_can_have_runs_and_a_paper_number(tmp_path):
+    curves(tmp_path / "data")
+    dataset(tmp_path / "paper", [{"arm": "rnd", "step": 100, "return": 9.0}], ["arm", "step"])
+    fig = build(figure(tmp_path, BASE.replace('"data"', '["data", "paper"]')))
+    assert list(lines(fig.axes[0], "rnd").get_ydata()) == [1, 3, 5]
+    assert legend(fig) == ["none", "rnd"]
+
+
+def test_panels_metrics_and_grid(tmp_path):
+    rows = [{"env": env, "arm": "a", "step": step, "seed": "0", "return": float(step), "coverage": 0.5}
+            for env in ("E1", "E2", "E3") for step in (0, 1)]
+    dataset(tmp_path / "data", rows, ["env", "arm", "step", "seed"])
+    fig = build(figure(tmp_path, BASE + 'panel = "env"\ncolumns = 2'))
+    assert [axis.get_title() for axis in fig.axes] == ["E1", "E2", "E3"]
+    assert [axis.get_subplotspec().num1 for axis in fig.axes] == [0, 1, 2]
+    fig = build(figure(tmp_path, BASE.replace('"return"', '["return", "coverage"]') + 'panel = "env"\ncolumns = 2'))
+    assert [axis.get_subplotspec().num1 for axis in fig.axes] == [0, 1, 2, 4, 5, 6]    # coverage starts a new row
+    assert [axis.get_ylabel() for axis in fig.axes[::3]] == ["Average return", "Cell coverage"]
+    assert fig.axes[3].get_ylim() == (-0.04, 1.04)                    # the unit is `fraction`
+
+
+def test_styles_and_empty_methods_in_the_legend(tmp_path):
+    curves(tmp_path / "data")
+    (tmp_path / "style.toml").write_text('[styles.rnd]\nlabel = "Shared"\ncolour = "#112233"\n'
+                                         '[styles.elsewhere]\nlabel = "Not in this figure"\n')
+    fig = build(figure(tmp_path, BASE + '[styles.deir]\nlabel = "DEIR 0/3"\n'
+                                        '[styles.rnd]\nlabel = "RND 3/3"\nline = [0, [4, 2, 1, 2]]\nmarker = "s"\n'))
+    assert legend(fig) == ["DEIR 0/3", "RND 3/3", "none"]
+    rnd = lines(fig.axes[0], "RND 3/3")
+    assert rnd.get_color() == "#112233" and rnd.get_marker() == "s"
+    # matplotlib hides dash patterns behind a private attribute, so compare with a line that has the same one
+    assert rnd._unscaled_dash_pattern == (0, (4, 2, 1, 2))
+    assert to_rgba(lines(fig.axes[0], "none").get_color()) != to_rgba("#112233")
+
+
+def drawn_boxes(monkeypatch, path, artists):
+    """Where the artists end up in the saved image. `savefig` moves things when it widens the page for the
+    title, so boxes measured before or after it prove nothing. The last draw is the one that is saved."""
+    fig = build(path)
+    boxes = {}
+    for name, artist in artists(fig).items():
+        def draw_and_measure(renderer, *args, name=name, artist=artist, original=artist.draw, **kwargs):
+            original(renderer, *args, **kwargs)
+            boxes[name] = artist.get_window_extent(renderer).frozen()
+        monkeypatch.setattr(artist, "draw", draw_and_measure)
+    monkeypatch.setattr(wmviz.figure, "build", lambda _: fig)
+    draw(path)
+    return boxes
+
+
+@pytest.mark.parametrize("methods", [2, 9])
+def test_title_legend_panel_titles_and_footer_do_not_overlap(tmp_path, monkeypatch, methods):
+    rows = [row | {"env": env} for env in ("Rooms", "Keys")
+            for row in curve_rows([f"method number {i}" for i in range(methods)])]
+    dataset(tmp_path / "data", rows, ["env", "arm", "step", "seed"])
+    path = figure(tmp_path, BASE + 'panel = "env"\ntitle = "A title that is long enough to stand above the legend"\n'
+                                   'footer = "First line.\\nSecond line."')
+    boxes = drawn_boxes(monkeypatch, path, lambda fig: {
+        "title": fig.texts[0], "footer": fig.texts[1], "legend": fig.legends[0],
+        "left": fig.axes[0].title, "right": fig.axes[1].title, "axis": fig.axes[0].xaxis.label})
+    assert boxes["title"].y0 > boxes["legend"].y1
+    assert boxes["legend"].y0 > max(boxes["left"].y1, boxes["right"].y1)
+    assert boxes["left"].x1 < boxes["right"].x0
+    assert boxes["axis"].y0 > boxes["footer"].y1

@@ -3,7 +3,6 @@ import re
 from typer.testing import CliRunner
 
 import wmviz.cli
-import wmviz.preview
 from wmviz.cli import app
 
 runner = CliRunner()
@@ -94,15 +93,6 @@ def test_show_ascii_and_png(logs_dir, tmp_path):
     assert (tmp_path / "e.png").exists()
     r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/42")
     assert r.exit_code == 1 and "no episode 42" in r.stdout
-
-
-def test_show_png_without_matplotlib_fails_cleanly(logs_dir, tmp_path, monkeypatch):
-    def _boom(ep, out, cell_px=32):
-        raise RuntimeError("matplotlib is required for PNG previews: uv sync --extra figures")
-
-    monkeypatch.setattr(wmviz.preview, "save_png", _boom)
-    r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/ep000003", "--png", str(tmp_path / "e.png"))
-    assert r.exit_code == 1 and "matplotlib is required" in r.stdout
 
 
 def test_list_actor_filter(logs_dir):
@@ -216,12 +206,12 @@ def test_render_reports_missing_bpy_or_runs(logs_dir, tmp_path, monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0/ep000001", "--out", str(tmp_path / "x.mp4"))
-    assert r.exit_code == 1 and "uv sync --extra blender" in r.stdout
+    assert r.exit_code == 1 and "uv sync --extra blender" in r.stdout and "3.13" in r.stdout
 
 
 def test_render_module_imports_without_bpy():
     """`wmviz.render` (RenderConfig, hud_lines, compose_frame, write_mp4) must import on a machine
-    without Blender — `figure`'s matplotlib backend relies on it. Checked in a subprocess so the
+    without Blender. Checked in a subprocess so the
     blocked `bpy` doesn't leak into this process's module cache."""
     import subprocess
     import sys
