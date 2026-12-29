@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Iterator, NoReturn
+from typing import Any, Iterable, Iterator, NoReturn
 
 import numpy as np
 
@@ -84,18 +84,20 @@ class Table:
         """Only measured rows, or only the numbers of datasets without a seed column."""
         return replace(self, rows=[row for row in self.rows if ("seed" in row) == wanted])
 
-    def values(self, by: tuple[str, ...], value: str) -> list[tuple[tuple, Row]]:
+    def values(self, by: tuple[str, ...], value: str) -> Iterator[tuple[tuple, Row]]:
         """Every row that has a `value`, with its position: the entries of the columns `by`."""
         for name in (*by, value):
             self.distinct(name)                     # names an unknown column
         if self.columns[value].type == "string":
             raise DatasetError(f"{value} is text, a figure needs a number column")
-        found = [(tuple(row.get(name) for name in by), row) for row in self.rows if row.get(value) is not None]
-        for key, row in found:
+        for row in self.rows:
+            if row.get(value) is None:
+                continue
+            key = tuple(row.get(name) for name in by)
             if None in key:
                 raise DatasetError(f"a row with {value} {row[value]} has no {by[key.index(None)]} "
                                    f"({_position(by, key)})")
-        return found
+            yield key, row
 
     def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple, Point]:
         """Mean and band over seeds at each distinct `by`. The band is min to max (`range`) or one
@@ -110,7 +112,7 @@ class Table:
         return {key: _point(seeds, band) for key, seeds in groups.items()}
 
 
-def _position(by: tuple[str, ...], key: tuple) -> str:
+def _position(by: Iterable[str], key: tuple) -> str:
     return ", ".join(f"{name} {part}" for name, part in zip(by, key))
 
 
@@ -315,10 +317,13 @@ def load(folder: Path) -> Table:
             raise DatasetError(f"{place}: kind {row['kind']!r} is not one of {', '.join(CELL_KINDS)}")
         mazes.setdefault(tuple(row[name] for name in layout), {})[row["x"], row["y"]] = row["kind"]
     rows = []
-    for _, values in data_rows:
+    for place, values in data_rows:
+        key = tuple(values[name] for name in layout)
+        if mazes and key not in mazes:
+            raise DatasetError(f"{place}: cells has no maze for {_position(layout, key)}")
         if values.get("seed") != MEAN:
             rows.append(Row(values | constants))
-            rows[-1].maze = mazes.get(tuple(values[name] for name in layout))
+            rows[-1].maze = mazes.get(key)
     if not rows:
         header.fail(root, "resources", f"no rows, not counting those with the seed {MEAN!r}")
     columns |= {name: _constant(name, value) for name, value in constants.items()}

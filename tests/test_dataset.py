@@ -84,3 +84,12 @@ def test_constants_are_checked(tmp_path, constants, word):
 def test_labels_fall_back_to_name_and_unit(tmp_path):
     columns = load(maps(tmp_path / "maps")).columns
     assert columns["step"].label == "Environment steps" and columns["visits"].label == "visits (visits)"
+
+
+def test_a_row_without_a_maze_is_an_error(tmp_path):
+    rows = [row | {"layout": "a"} for row in map_rows()]
+    rows[4]["layout"] = "old"                                         # line 6 of the file, after the header
+    layouts = [cell | {"layout": "a"} for cell in cells()]
+    folder = dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed", "layout"], layouts, ["layout", "x", "y"])
+    with pytest.raises(DatasetError, match=r"metrics.csv:6: .*layout old"):
+        load(folder)

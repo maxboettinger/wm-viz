@@ -76,7 +76,7 @@ The table `cells` lists every cell of the maze that an agent can stand on. Its `
 
 Do not list walls. The map draws an outline where a listed cell meets an unlisted one, and around every door. A triangle marks `start` and a square marks `goal`.
 
-The data table needs the same extra key columns, and a row belongs to the maze with equal values. A figure selects one maze with `where`. If the key is only `x` and `y`, all rows of the data table belong to the one maze that `cells` describes. Columns outside the key, such as a room name, have no effect.
+The data table needs the same extra key columns, and a row belongs to the maze with equal values. A row without such a maze is an error. A figure selects one maze with `where`. If the key is only `x` and `y`, all rows of the data table belong to the one maze that `cells` describes. Columns outside the key, such as a room name, have no effect.
 
 ## Stacking
 
