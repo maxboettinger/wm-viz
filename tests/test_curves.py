@@ -81,6 +81,15 @@ def test_paper_numbers_are_labelled_points_and_never_averaged(tmp_path):
     assert legend(fig) == ["none", "rnd"]                             # the point carries its own label
 
 
+def test_two_papers_may_report_the_same_method_at_the_same_step(tmp_path):
+    rows = [{"arm": "rnd", "source": source, "step": 100, "return": value}
+            for source, value in (("first", 2.0), ("second", 4.0), ("third", None))]
+    dataset(tmp_path / "data", rows, ["arm", "source", "step"])
+    (axis,) = build(figure(tmp_path, BASE)).axes
+    assert [text.xy for text in axis.texts] == [(100, 2), (100, 4)]
+    assert [text.get_text() for text in axis.texts] == ["rnd", "rnd"]
+
+
 def test_a_method_can_have_runs_and_a_paper_number(tmp_path):
     curves(tmp_path / "data")
     dataset(tmp_path / "paper", [{"arm": "rnd", "step": 100, "return": 9.0}], ["arm", "step"])

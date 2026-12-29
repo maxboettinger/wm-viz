@@ -79,27 +79,33 @@ class Table:
         """Only measured rows, or only the numbers of datasets without a seed column."""
         return replace(self, rows=[row for row in self.rows if ("seed" in row) == wanted])
 
-    def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple, Point]:
-        """Mean and band over seeds at each distinct `by`. The band is min to max (`range`) or one
-        population standard deviation around the mean (`std`)."""
+    def values(self, by: tuple[str, ...], value: str) -> list[tuple[tuple, Row]]:
+        """Every row that has a `value`, with its position: the entries of the columns `by`."""
         for name in (*by, value):
             self.distinct(name)                     # names an unknown column
         if self.columns[value].type == "string":
             raise DatasetError(f"{value} is text, a figure needs a number column")
-        groups: dict[tuple, dict[str | None, float]] = {}
-        for row in self.rows:
-            if row.get(value) is None:
-                continue
-            key = tuple(row.get(name) for name in by)
-            position = ", ".join(f"{name} {part}" for name, part in zip(by, key))
+        found = [(tuple(row.get(name) for name in by), row) for row in self.rows if row.get(value) is not None]
+        for key, row in found:
             if None in key:
-                raise DatasetError(f"a row with {value} {row[value]} has no {by[key.index(None)]} ({position})")
+                raise DatasetError(f"a row with {value} {row[value]} has no {by[key.index(None)]} ({_position(by, key)})")
+        return found
+
+    def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple, Point]:
+        """Mean and band over seeds at each distinct `by`. The band is min to max (`range`) or one
+        population standard deviation around the mean (`std`)."""
+        groups: dict[tuple, dict[str | None, float]] = {}
+        for key, row in self.values(by, value):
             seeds, seed = groups.setdefault(key, {}), row.get("seed")
             if seeds and (seed in seeds or seed is None or None in seeds):
-                raise DatasetError(f"{value} has more than one row for {position}, seed {seed}. "
+                raise DatasetError(f"{value} has more than one row for {_position(by, key)}, seed {seed}. "
                                    "Choose one with `where`, or remove the dataset that repeats it")
             seeds[seed] = row[value]
         return {key: _point(seeds, band) for key, seeds in groups.items()}
+
+
+def _position(by: tuple[str, ...], key: tuple) -> str:
+    return ", ".join(f"{name} {part}" for name, part in zip(by, key))
 
 
 def _point(seeds: dict[str | None, float], band: str) -> Point:

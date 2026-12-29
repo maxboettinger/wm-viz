@@ -14,6 +14,7 @@ from ..dataset import DatasetError, Point, Table
 from ..style import Look, Style, wrap
 
 PANEL = (3.3, 2.45)                                 # inches
+type Number = tuple[str, float, float]              # method, x and y of a number from a publication
 type Series = dict[str, list[tuple[float, Point]]]  # method -> its points in order of x
 
 
@@ -48,7 +49,11 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     figure.get_layout_engine().set(rect=(0, 0, 1, 1 - legend / height))
     label = table.columns[options.x].label
     for m, metric in enumerate(metrics):
-        measured, quoted = (_series(table.with_seeds(wanted), metric, options) for wanted in (True, False))
+        by = (options.line, options.x) + ((options.panel,) if options.panel else ())
+        measured = _series(table.with_seeds(True).reduce(by, metric, options.band))
+        quoted: dict[object, list[Number]] = {}
+        for (method, x, *part), row in table.with_seeds(False).values(by, metric):
+            quoted.setdefault(part[0] if part else None, []).append((str(method), x, row[metric]))
         if not measured and not quoted:
             raise DatasetError(f"{metric} has no values")
         for p, part in enumerate(parts):
@@ -57,7 +62,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             axis.set_title(wrap("" if part is None else str(part), PANEL[0] - 0.6, 10), size=10)
             if table.columns[metric].unit == "fraction":
                 axis.set_ylim(-0.04, 1.04)
-            _panel(axis, measured.get(part, {}), quoted.get(part, {}), looks, options.seeds, label)
+            _panel(axis, measured.get(part, {}), quoted.get(part, []), looks, options.seeds, label)
     return figure
 
 
@@ -77,39 +82,36 @@ def _legend(figure: Figure, looks: dict[str, Look], table: Table, options: Optio
     return 0.18 * math.ceil(len(handles) / columns) + 0.2
 
 
-def _series(table: Table, metric: str, options: Options) -> dict[object, Series]:
+def _series(points: dict[tuple, Point]) -> dict[object, Series]:
     """Panel value -> method -> points. Without a panel column the only panel value is None."""
-    by = (options.line, options.x) + ((options.panel,) if options.panel else ())
     panels: dict[object, Series] = {}
-    if table.rows:
-        points = table.reduce(by, metric, options.band)
-        for (method, x, *part), point in sorted(points.items(), key=lambda item: item[0][1]):
-            panels.setdefault(part[0] if part else None, {}).setdefault(str(method), []).append((x, point))
+    for (method, x, *part), point in sorted(points.items(), key=lambda item: item[0][1]):
+        panels.setdefault(part[0] if part else None, {}).setdefault(str(method), []).append((x, point))
     return panels
 
 
-def _panel(axis: Axes, measured: Series, quoted: Series, looks: dict[str, Look], thin: bool, label: str) -> None:
+def _panel(axis: Axes, measured: Series, quoted: list[Number], looks: dict[str, Look], thin: bool,
+           label: str) -> None:
     axis.grid(ls=":", color="0.75")
     axis.set_axisbelow(True)
     axis.set_xlabel(label)
     axis.ticklabel_format(axis="x", scilimits=(-4, 5))
-    steps = {x for series in (measured, quoted) for points in series.values() for x, _ in points}
+    steps = {x for points in measured.values() for x, _ in points} | {x for _, x, _ in quoted}
     if measured and len(steps) == 1:
         # One step: no line to draw, so the methods stand side by side.
         axis.set(xlim=(-0.6, len(looks) - 0.4), xticks=[], xlabel=f"{label}: {steps.pop():,.10g}")
         slots = {name: float(slot) for slot, name in enumerate(looks)}
-        measured, quoted = ({name: [(slots[name], p) for _, p in points] for name, points in series.items()}
-                            for series in (measured, quoted))
+        measured = {name: [(slots[name], point) for _, point in points] for name, points in measured.items()}
+        quoted = [(name, slots[name], y) for name, _, y in quoted]
     for name, look in looks.items():
         if len(points := measured.get(name, [])) == 1:
             _mark(axis, *points[0], look)
         elif points:
             _line(axis, points, look, thin)
-    numbers = [(x, point.mean, looks[name]) for name, points in quoted.items() for x, point in points]
-    for x, y, look in numbers:
-        axis.plot([x], [y], ls="", marker=look.marker or "o", ms=9, color=look.colour, zorder=4)
-    for x, y, look in numbers:                      # after all points, which move the axis limits
-        _annotate(axis, x, y, look.label)
+    for name, x, y in quoted:
+        axis.plot([x], [y], ls="", marker=looks[name].marker or "o", ms=9, color=looks[name].colour, zorder=4)
+    for name, x, y in quoted:                       # after all points, which move the axis limits
+        _annotate(axis, x, y, looks[name].label)
 
 
 def _line(axis: Axes, points: list[tuple[float, Point]], look: Look, thin: bool) -> None:
