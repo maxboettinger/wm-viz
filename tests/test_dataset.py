@@ -1,0 +1,72 @@
+"""wmviz/dataset.py: reading, stacking, filtering and the statistics over seeds."""
+import json
+
+import pytest
+
+from dataset_files import curves, dataset, maps, quoted
+from wmviz.dataset import DatasetError, load, stack
+
+
+def test_reduce_gives_mean_and_band_over_seeds(tmp_path):
+    table = load(curves(tmp_path / "data"))
+    points = table.reduce(("arm", "step"), "return")
+    assert len(points) == 6
+    point = points["rnd", 100]                                        # seeds 0, 1, 2 have 2, 3, 4
+    assert (point.mean, point.low, point.high) == (3, 2, 4) and point.seeds == {"0": 2, "1": 3, "2": 4}
+    spread = table.reduce(("arm", "step"), "return", "std")["rnd", 100]
+    assert spread.high - 3 == pytest.approx((2 / 3) ** 0.5) == 3 - spread.low
+
+
+def test_missing_values_and_mean_rows_do_not_count(tmp_path):
+    rows = [{"arm": "a", "step": 0, "seed": seed, "return": value}
+            for seed, value in (("0", 1.0), ("1", None), ("2", 3.0), ("mean", 99.0))]
+    point = load(dataset(tmp_path / "data", rows, ["arm", "step", "seed"])).reduce(("step",), "return")[(0,)]
+    assert point.mean == 2 and list(point.seeds) == ["0", "2"]
+
+
+def test_reduce_refuses_to_average_anything_but_seeds(tmp_path):
+    table = load(curves(tmp_path / "data"))
+    with pytest.raises(DatasetError, match="more than one row for step 0.*seed 0"):
+        table.reduce(("step",), "return")                             # would mix the two methods
+    paper = load(quoted(tmp_path / "paper"))
+    with pytest.raises(DatasetError, match="more than one row"):
+        stack([paper, paper]).reduce(("arm", "step"), "return")
+    with pytest.raises(DatasetError, match="arm is text"):
+        table.reduce(("step",), "arm")
+
+
+def test_where_filters_rows_and_cells(tmp_path):
+    table = load(maps(tmp_path / "maps"))
+    assert {row["step"] for row in table.where({"step": [100, 300]}).rows} == {100, 300}
+    left = table.where({"arm": "none", "x": [0, 1]})
+    assert {row["arm"] for row in left.rows} == {"none"} and {cell["x"] for cell in left.cells[0]} == {0, 1}
+
+
+def test_stacking_keeps_datasets_without_the_filtered_column(tmp_path):
+    both = stack([load(curves(tmp_path / "a", constants={"split": "dev"})), load(quoted(tmp_path / "b"))])
+    assert len(both.where({"split": "dev"}).rows) == 19
+    assert len(both.with_seeds(True).rows) == 18
+    assert [row["arm"] for row in both.with_seeds(False).rows] == ["paper"]
+
+
+def test_reader_accepts_what_spreadsheets_and_people_write(tmp_path):
+    folder = curves(tmp_path / "data")
+    lines = (folder / "metrics.csv").read_text().splitlines()
+    swapped = [",".join([cells[3], *cells[:3]]) for cells in (line.split(",") for line in lines)]
+    (folder / "metrics.csv").write_bytes(b"\xef\xbb\xbf" + "\r\n".join([*swapped, "", ""]).encode())
+    header = json.loads((folder / "datapackage.json").read_text())
+    header["resources"].append({"name": "attempts", "path": "attempts.json"})
+    (folder / "datapackage.json").write_text(json.dumps(header))
+    assert load(folder).reduce(("arm", "step"), "return")["rnd", 100].mean == 3
+
+
+@pytest.mark.parametrize("constants, word", [({"arm": "x"}, "also a column"), ({"x": "far"}, "must be a number"),
+                                             ({"env": None}, "finite"), ({"env": True}, "finite")])
+def test_constants_are_checked(tmp_path, constants, word):
+    with pytest.raises(DatasetError, match=rf"datapackage.json:\d+: .*{word}"):
+        load(curves(tmp_path / "data", constants=constants))
+
+
+def test_labels_fall_back_to_name_and_unit(tmp_path):
+    columns = load(maps(tmp_path / "maps")).columns
+    assert columns["step"].label == "Environment steps" and columns["visits"].label == "visits (visits)"

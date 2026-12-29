@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import NoReturn, Optional
+from typing import Callable, NoReturn, Optional
 
 import numpy as np
 import typer
@@ -292,6 +292,24 @@ def render(target: str,
     except ValueError as e:
         _fail(str(e), 2)
     console.print(f"wrote {result}")
+
+
+def _report(work: Callable[[], dict]) -> None:
+    """Print a JSON result. Broken data exits 1, a broken figure file or command line exits 2."""
+    from .dataset import DatasetError
+    try:
+        result = work()
+    except DatasetError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo(json.dumps(result, indent=1, ensure_ascii=False))
+
+
+@app.command()
+def check(folder: Path = typer.Argument(..., exists=True, file_okay=False, help="dataset folder")):
+    """Validate a dataset folder and list its columns and values as JSON."""
+    from .dataset import describe
+    _report(lambda: describe(folder))
 
 
 @app.command()
