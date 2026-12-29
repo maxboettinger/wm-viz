@@ -280,7 +280,7 @@ kind = "maps"
 data = "../bonus-per-cell"
 value = "bonus"
 row = "arm"
-scale = "row"                 # each method has its own unit
+scale = "row"                 # each method has its own colour range
 
 [steps]                       # a different list of maps per method
 rnd = [250000, 500000, 1000000]

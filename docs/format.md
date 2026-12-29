@@ -104,7 +104,7 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `row` | maps | Column whose values are the methods. Required |
 | `column` | maps | Column with a map for each value, default `"step"` |
 | `steps` | maps | Table with the list of `column` values to show for a method. A method that is not listed shows all of its values |
-| `scale` | maps | `"shared"`, the default, uses one colour scale. `"row"` gives each method its own, for values in different units |
+| `scale` | maps | `"shared"`, the default, uses one colour scale. `"row"` gives each method its own range, for methods whose values differ in size. The unit is the same for all, because they share the column |
 | `arrow` | maps | `true` places the maps along time arrows |
 | `maze` | maps | `true` draws the maze beside the maps |
 | `colormap` | maps | Name of a matplotlib colour map, default `"Reds"` |
