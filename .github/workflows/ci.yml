@@ -1,0 +1,69 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.12"
+            mode: ""
+          - python: "3.13"
+            mode: blender
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.18"
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      # A bare Ubuntu 24.04 needs these before `import bpy` works and EEVEE can draw without a GPU.
+      - name: Install the libraries that bpy loads
+        if: ${{ matrix.mode == 'blender' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libice6 libopengl0 \
+            libsm6 libx11-6 libxext6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxt6t64
+      - name: Run project checks
+        run: scripts/ci.sh ${{ matrix.mode }}
+
+  # Require ci-required in GitHub. Include every required job in needs.
+  ci-required:
+    name: ${{ github.event_name == 'pull_request' && 'ci-required' || 'ci-branch' }}
+    if: ${{ always() }}
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject a failed or cancelled run
+        if: ${{ failure() || cancelled() }}
+        run: exit 1
+      - name: Require every dependency to succeed
+        if: ${{ always() }}
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          if ! jq -e 'length > 0 and all(.[]; . == "success")' <<<"$RESULTS" >/dev/null; then
+            echo "::error::Required checks did not all succeed. Dependency results: $RESULTS"
+            exit 1
+          fi

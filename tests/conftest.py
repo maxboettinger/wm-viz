@@ -3,10 +3,25 @@
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pytest
+
+# scripts/ci.sh sets this for its run with Blender. There a missing bpy or a skipped test is a
+# failure. Without it the Blender test files skip themselves and the run is green.
+REQUIRE_BPY = os.environ.get("WMVIZ_REQUIRE_BPY") == "1"
+if REQUIRE_BPY:
+    import bpy  # noqa: F401
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if REQUIRE_BPY and exitstatus == 0 and reporter.stats.get("skipped"):
+        reporter.write_line("WMVIZ_REQUIRE_BPY: no test may be skipped here", red=True)
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
 
 COLUMNS = [
     "episode_id",
