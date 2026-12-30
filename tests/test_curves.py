@@ -200,3 +200,164 @@ def test_title_legend_panel_titles_and_footer_do_not_overlap(tmp_path, monkeypat
     assert boxes["legend"].y0 > max(boxes["left"].y1, boxes["right"].y1)
     assert boxes["left"].x1 < boxes["right"].x0
     assert boxes["axis"].y0 > boxes["footer"].y1
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "xlim = [2, 1]",
+        "ylim = [1]",
+        "hlines = [nan]",
+        "xlim = [1, inf]",
+        'yscale = "log"\nhlines = [0]',
+        'xscale = "log"\nxlim = [0, 10]',
+        'yscale = "other"',
+        "ylim = [false, 1]",
+    ],
+)
+def test_bad_axes(tmp_path, entry):
+    from wmviz.options import FigureError
+
+    curves(tmp_path / "data")
+    with pytest.raises(FigureError):
+        build(figure(tmp_path, BASE + "[axes]\n" + entry))
+
+
+def test_fraction_limits_and_clearing_inherited_fields(tmp_path):
+    rows = [r | {"coverage": 0.4} for r in curve_rows()]
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    spec = BASE.replace('"return"', '"coverage"') + '[axes]\nyscale = "log"\nhlines = [5]\n'
+    assert build(figure(tmp_path, spec)).axes[0].get_ylim()[1] > 5
+    spec += "ylim = [0.1, 1]\n"
+    assert build(figure(tmp_path, spec)).axes[0].get_ylim() == (0.1, 1)
+    spec += '[[panels]]\nmetric = "coverage"\nyscale = "linear"\nylim = []\nhlines = []'
+    (axis,) = build(figure(tmp_path, spec)).axes
+    assert axis.get_ylim() == (-0.04, 1.04) and len(axis.lines) == 2
+
+
+def test_single_step_label_and_slots(tmp_path):
+    dataset(tmp_path / "data", curve_rows(steps=(200,)), ["arm", "step", "seed"])
+    spec = BASE + '[axes]\nyscale = "log"\n'
+    assert build(figure(tmp_path, spec + 'xlabel = "Time"')).axes[0].get_xlabel() == "Time: 200"
+    assert build(figure(tmp_path, spec + 'xlabel = ""')).axes[0].get_xlabel() == ""
+
+
+@pytest.mark.parametrize("entry", ['xscale = "log"', "xlim = [100, 300]"])
+def test_single_step_with_numeric_axis_keeps_the_measured_x(tmp_path, entry):
+    rows = curve_rows(methods=["a"], steps=(200,))
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    (axis,) = build(figure(tmp_path, BASE + "[axes]\n" + entry)).axes
+    assert list(lines(axis, "a").get_xdata()) == [200]
+    assert axis.get_xlabel() == "Environment steps"
+    if entry.startswith("xscale"):
+        assert axis.get_xscale() == "log"
+        assert 0 < axis.get_xlim()[0] < 200 < axis.get_xlim()[1]
+    else:
+        assert axis.get_xscale() == "linear"
+        assert axis.get_xlim() == (100, 300)
+
+
+def test_panel_order_is_shared_and_metrics_keep_y_order(tmp_path):
+    rows = [r | {"env": name, "coverage": 0.3} for name in "ABCD" for r in curve_rows()]
+    dataset(tmp_path / "data", rows, ["env", "arm", "step", "seed"])
+    spec = (
+        BASE.replace('"return"', '["return", "coverage"]')
+        + """
+panel = "env"
+[[panels]]
+metric = "coverage"
+ylabel = "Area"
+[[panels]]
+metric = "coverage"
+value = "D"
+[[panels]]
+metric = "return"
+value = "B"
+[[panels]]
+metric = "return"
+value = "D"
+"""
+    )
+    axes = build(figure(tmp_path, spec)).axes
+    assert [a.get_ylabel() for a in axes] == ["Average return"] * 4 + ["Area"] * 4
+    assert [a.get_title() for a in axes] == list("DBAC") * 2
+
+
+def test_only_drawn_seeds_must_be_positive(tmp_path):
+    from wmviz.dataset import DatasetError
+
+    rows = [
+        {"arm": "a", "step": step, "seed": str(i), "return": v}
+        for step in (1, 2)
+        for i, v in enumerate((-0.1, 3, 3, 3, 3))
+    ]
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    log = 'band = "std"\n[axes]\nyscale = "log"'
+    assert build(figure(tmp_path, BASE + log)).axes[0].get_ylim()[0] > 0
+    with pytest.raises(DatasetError, match="seed 0"):
+        build(figure(tmp_path, BASE + "seeds = true\n" + log))
+
+
+def test_numeric_selectors_after_filtering_and_duplicates(tmp_path):
+    from wmviz.dataset import DatasetError
+    from wmviz.options import FigureError
+
+    rows = [r | {"rollout": i} for i in (1, 2, 3) for r in curve_rows()]
+    dataset(tmp_path / "data", rows, ["rollout", "arm", "step", "seed"])
+    spec = BASE + 'panel = "rollout"\n[[panels]]\nvalue = 2.0\n'
+    assert [a.get_title() for a in build(figure(tmp_path, spec)).axes] == ["2", "1", "3"]
+    with pytest.raises(DatasetError, match="2"):
+        build(figure(tmp_path, spec + "[where]\nrollout = 1"))
+    with pytest.raises(FigureError):
+        build(figure(tmp_path, spec + '[[panels]]\nmetric = "return"\nvalue = 2'))
+
+
+def test_local_legend_skips_quotes_and_fits_long_names(tmp_path, monkeypatch):
+    rows = [r | {"env": name} for name in "AB" for r in curve_rows(steps=(1, 1000000))]
+    dataset(tmp_path / "data", rows, ["env", "arm", "step", "seed"])
+    quoted(tmp_path / "paper", constants={"env": "C"})
+    spec = BASE.replace('"data"', '["data", "paper"]')
+    path = figure(
+        tmp_path,
+        spec + 'panel = "env"\nlegend = "panel"\ntitle = "Title"\nfooter = "Footer"\n'
+        '[axes]\nxlabel = "Number of environment steps since the start of training"\n'
+        '[styles.rnd]\nlabel = "A method name that needs to wrap onto another line"',
+    )
+    fig = build(path)
+    assert not fig.legends and fig.axes[-1].get_legend() is None
+    assert fig.axes[-1].texts[0].get_text() == "paper"
+    boxes = drawn_boxes(
+        monkeypatch,
+        path,
+        lambda fig: {
+            "legend": fig.axes[0].get_legend(),
+            "neighbor": fig.axes[1].get_legend(),
+            "plot": fig.axes[0],
+            "title": fig.texts[0],
+            "footer": fig.texts[1],
+            "label": fig.axes[0].xaxis.label,
+            "other_label": fig.axes[1].xaxis.label,
+            "offset": fig.axes[0].xaxis.get_offset_text(),
+        },
+    )
+    for name in ("plot", "title", "neighbor"):
+        assert not boxes["legend"].overlaps(boxes[name])
+    assert boxes["offset"].width > 0
+    for name in ("offset", "other_label", "footer"):
+        assert not boxes["label"].overlaps(boxes[name])
+
+
+@pytest.mark.parametrize("limits", ["", "ylim = [0.1, 10]"])
+def test_log_band_reaches_the_floor_only_at_the_low_step(tmp_path, limits):
+    rows = [
+        {"arm": "a", "step": step, "seed": str(i), "return": value}
+        for step, values in enumerate(((3, 4, 5), (1, 1, 10), (3, 4, 5)))
+        for i, value in enumerate(values)
+    ]
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    spec = BASE + 'band = "std"\n[axes]\nyscale = "log"\n' + limits
+    (axis,) = build(figure(tmp_path, spec)).axes
+    edge = axis.collections[0].get_paths()[0].vertices
+    floor = axis.get_ylim()[0]
+    assert min(edge[:, 1]) == floor > 0
+    assert set(edge[edge[:, 1] == floor, 0]) == {1}

@@ -100,19 +100,49 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `columns` | curves | Largest number of panels side by side, default 4 |
 | `band` | curves | `"range"`, the default, shades from the lowest to the highest seed. `"std"` shades one population standard deviation around the mean |
 | `seeds` | curves | `true` adds a thin line for each seed |
+| `legend` | curves | `"figure"` puts one legend above the figure. This is the default. `"panel"` puts a legend above each panel for the methods with measurements there |
+| `axes` | curves | Axis settings for all panels |
+| `panels` | curves | List of panels in display order, with optional axis settings |
 | `value` | maps | Column that colours the cells. Required |
 | `row` | maps | Column whose values are the methods. Required |
 | `column` | maps | Column with a map for each value, default `"step"` |
 | `steps` | maps | Table with the list of `column` values to show for a method. A method that is not listed shows all of its values |
-| `scale` | maps | `"shared"`, the default, uses one colour scale. `"row"` gives each method its own range, for methods whose values differ in size. The unit is the same for all, because they share the column |
+| `scale` | maps | `"shared"` uses one colour scale by default. `"row"` gives each method a vertical bar. `"column"` gives each column a horizontal bar |
+| `columns` | maps | List of column values in display order, with optional headings and bar labels |
+| `bar_labels` | maps | Table of bar labels by method for `scale = "row"` only |
 | `arrow` | maps | `true` places the maps along time arrows |
 | `maze` | maps | `true` draws the maze beside the maps |
 | `colormap` | maps | Name of a matplotlib colour map, default `"Reds"` |
 | `notes` | maps | List of tables with `row`, `step` and `text`. The text appears below that map |
 
-With a single step, `curves` puts the methods side by side. Small dots are seeds, the large mark is the mean and the vertical line is the band.
+### Curve axes and panel order
 
-A map shows the mean over seeds. Cells without a value or with the value 0 stay blank.
+Put defaults in `[axes]`. Each `[[panels]]` entry can replace any of these settings.
+
+| Setting | Meaning |
+|---|---|
+| `xscale`, `yscale` | `"linear"` by default, or `"log"` for a base 10 scale |
+| `xlim`, `ylim` | Two increasing finite numbers. Limits crop the view. They leave the statistics unchanged. Use `[]` to restore the default range |
+| `hlines` | Horizontal reference lines at these finite y values. Use `[]` to remove inherited lines |
+| `xlabel`, `ylabel` | Replace the whole axis label, including its unit. Use `""` to hide it |
+
+Select a panel with `value`, a value of the `panel` column after `where` filters the rows. If `y` lists several metrics, also give the column name in `metric`. A `metric` alone selects every panel of that metric. A setting for one exact panel wins over a metric setting, in either order. Each selector can occur once.
+
+Metrics always appear in the order of `y`. Every metric uses the same panel order. Values appear in the order of their first mention in any `[[panels]]` entry, then in the order they appear in the data. A selector alone is enough to place a value. Entries with only `metric` leave the order unchanged.
+
+A quoted point carries its own label and adds no entry to a panel legend.
+
+Automatic limits include reference lines. A linear y axis with unit `fraction` keeps its default range of −0.04 to 1.04 unless you set `ylim`. A log axis needs positive limits and reference values. A nonpositive coordinate, mean, visible seed or quoted number on that axis stops the drawing with exit 1, even outside the limits. Filter out such rows or export positive data before drawing. A band can reach zero even with positive measurements. The band then extends to the bottom of the plot and `draw` prints one note on stderr.
+
+With measurements at a single step and no other x values, a linear x axis without `xlim` puts methods side by side and includes the step in the x label. With log x or explicit x limits, the marks stay at the measured x value. Small dots show seeds, the large mark shows the mean and the vertical line shows the band.
+
+### Map columns and bars
+
+Each `[[columns]]` entry needs a `value` from the displayed maps after `where` and `steps`. Use the same type as in the data, just as for panel values. The numbers `1` and `1.0` select the same column. The string `"1"` is different. List each value at most once. Unlisted values follow in the usual sorted order.
+
+Use `label` to replace the heading or arrow tick. With `scale = "column"`, `bar` names the bar below that column. The same value lines up across rows, with gaps for missing maps. With `scale = "row"`, use a method key such as `bar_labels.noveld = "Visits"` at the top level. Bars use the value column label by default. Labels never convert units.
+
+Each map shows the mean over seeds. The colour range includes zero and the cell means of the displayed maps in that group. Cells with missing or zero values stay blank. A group with only blank cells has no bar.
 
 ### Styles
 
@@ -125,7 +155,7 @@ A method is a value of the column `line` or `row`. `[styles.<method>]` says how 
 | `line` | A matplotlib line style: `"-"`, `"--"`, `"-."` or `":"`. Or a dash pattern `[offset, [on, off, on, off]]` in points, such as `[0, [4, 2, 1, 2]]` |
 | `marker` | A matplotlib marker such as `"o"`, `"s"` or `"D"`. A line with many points carries it on some of them |
 
-Methods appear in the order of the figure file, then in the order of the data. A method that the figure file lists under `styles` but that has no rows still gets its legend entry or a row of empty maps.
+Methods appear in the order of the figure file, then in the order of the data. A method that the figure file lists under `styles` but that has no rows still gets an entry in the figure legend or a row of empty maps.
 
 A `style.toml` beside the figure file holds the same `[styles.<method>]` tables for all figures in that folder. Its entries apply to methods that a figure shows and add no rows or legend entries. An entry in the figure file wins over it. Methods without a colour take one from a fixed palette, in the order of their names.
 
@@ -222,6 +252,35 @@ line = [0, [4, 2, 1, 2]]
 
 [styles.deir]
 label = "DEIR, no runs yet"
+```
+
+The next figure uses the two positive steps. Only NovelD has positive seed values at both steps, so only its panel uses log y.
+
+`runs/panels.toml`:
+
+```toml
+kind = "curves"
+data = "."
+y = "return"
+line = "arm"
+panel = "arm"
+legend = "panel"
+where = {step = [100000, 200000]}
+
+[axes]
+xscale = "log"
+xlabel = "Training steps"
+hlines = [1]
+
+[[panels]]
+value = "none"
+ylim = [0, 0.3]
+hlines = []
+
+[[panels]]
+value = "noveld"
+yscale = "log"
+ylabel = "Return (points)"
 ```
 
 ## Example: numbers from a paper
@@ -351,4 +410,26 @@ notes = [{ row = "noveld", step = 200000, text = "Reaches the goal" }]
 
 [steps]
 noveld = [100000, 200000]
+```
+
+The same maps with a separate colour range for each step, latest first.
+
+`maps/columns.toml`:
+
+```toml
+kind = "maps"
+data = "."
+value = "visits"
+row = "arm"
+scale = "column"
+
+[[columns]]
+value = 200000
+label = "After training"
+bar = "Final visits per episode"
+
+[[columns]]
+value = 100000
+label = "Halfway"
+bar = "Visits per episode"
 ```
