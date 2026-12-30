@@ -16,10 +16,9 @@ from functools import cache
 from pathlib import Path
 
 import bpy
-import numpy as np
 from mathutils import Matrix
 
-from ..grid import COLOR_RGB, DIR_VEC
+from ..grid import COLOR_RGB
 from ..trace.reader import Layout
 from .base import (
     Style,
@@ -50,11 +49,6 @@ def cell_center(x: int, y: int, z: float = 0.0) -> tuple[float, float, float]:
     return (float(x) + 0.5, -(float(y) + 0.5), float(z))
 
 
-def front_cell(pos: np.ndarray | Sequence[int], d: int) -> tuple[int, int]:
-    dx, dy = DIR_VEC[int(d)]
-    return int(pos[0]) + dx, int(pos[1]) + dy
-
-
 def door_axis(layout: Layout, cell: tuple[int, int]) -> str:
     x, y = cell
     return "x" if ((x - 1, y) in layout.walls or (x + 1, y) in layout.walls) else "y"
@@ -70,7 +64,6 @@ class SceneObjects:
     keys: dict[tuple[int, int], bpy.types.Object] = field(default_factory=dict)
     goals: list[bpy.types.Object] = field(default_factory=list)
     agent: bpy.types.Object = None
-    carried: bpy.types.Object | None = None
     style: Style = field(default_factory=Style)
     collections: dict[str, bpy.types.Collection] = field(default_factory=dict)
 

@@ -345,3 +345,10 @@ def test_the_text_forms_print_recorded_text_as_it_is(tmp_path, args):
     assert r.exit_code == 0, r.exception
     shown = {"runs": ["[/e]", "[/x]"], "list": ["[/a]", ":smile:"], "show": ["[/a]", "[/e]"]}
     assert all(text in r.stdout for text in shown[args[0]])
+
+
+def test_show_rejects_reversed_range_before_resolving_episode(logs_dir, tmp_path):
+    out = tmp_path / "preview.png"
+    result = _inv(logs_dir, "show", "missing/ep000000", "--steps=2:1", "--png", str(out))
+    assert result.exit_code == 2 and "--steps: START" in result.stderr
+    assert result.stdout == "" and not out.exists()
