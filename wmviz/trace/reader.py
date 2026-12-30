@@ -167,11 +167,12 @@ class Index:
     def load(cls, run_dir: Path | str) -> Index:
         run_dir = Path(run_dir)
         path = run_dir / "trace" / "index.csv"
-        if not path.exists():
+        try:
+            data = path.read_bytes()
+        except (FileNotFoundError, NotADirectoryError):
             raise FileNotFoundError(
                 f"no trace/index.csv under {run_dir} — was the run recorded with --trace auto?"
-            )
-        data = path.read_bytes()
+            ) from None
         # `wm` appends one line per episode, so a last line without a line end may still grow
         end = max(data.rfind(b"\n"), data.rfind(b"\r")) + 1
         incomplete = len(data[:end].splitlines()) + 1 if end < len(data) else None
@@ -195,10 +196,13 @@ class Index:
 
 
 def _may_be_a_run(path: Path) -> bool:
-    try:
-        return (path / "trace" / "index.csv").exists()
-    except PermissionError:  # listed, so that loading it says why
-        return True
+    try:  # not `exists`: from Python 3.14 on it is False for a folder that may not be entered
+        (path / "trace" / "index.csv").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass  # listed, so that loading it says why
+    return True
 
 
 def find_runs(logs_dir: Path | str) -> list[Path]:

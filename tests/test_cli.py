@@ -310,11 +310,25 @@ def test_runs_lists_the_others_beside_a_run_folder_that_cannot_be_entered(logs_d
     locked.chmod(0)
     try:
         r = _inv(logs_dir, "runs", "--no-json")
+        listed = _inv(logs_dir, "list", "locked")
     finally:
         locked.chmod(0o700)
     assert r.exit_code == 0, r.exception
     assert "p2e-doorkey6x6-s0" in r.stdout and "locked" in r.stdout
     assert "run locked:" in r.stderr
+    assert listed.exit_code == 1 and "Permission denied" in listed.stderr
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may enter every folder")
+def test_runs_says_why_the_logs_folder_cannot_be_reached(tmp_path):
+    parent = tmp_path / "parent"
+    (parent / "logs").mkdir(parents=True)
+    parent.chmod(0)
+    try:
+        r = _inv(parent / "logs", "runs")
+    finally:
+        parent.chmod(0o700)
+    assert r.exit_code == 1 and "Permission denied" in r.stderr, r.stderr
 
 
 @pytest.mark.parametrize(

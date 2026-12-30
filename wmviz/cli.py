@@ -166,7 +166,9 @@ def _run_entry(run_dir: Path) -> dict[str, Any]:
 def runs(as_json: bool | None = _JSON) -> None:
     """Runs under --logs that contain traces."""
     try:
-        found = find_runs(state.logs) if state.logs.is_dir() else []
+        found = find_runs(state.logs)
+    except (FileNotFoundError, NotADirectoryError):
+        found = []
     except OSError as e:
         _fail(str(e))
     if not found:
