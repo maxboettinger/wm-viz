@@ -1,8 +1,8 @@
 """Build a Blender scene from a MiniGrid Layout (spec §4 scene builder).
 
 One unit per cell; cell (x, y) → (x+0.5, -(y+0.5)); agent_dir → yaw about Z.
-Object types are looked up in an optional asset library first (`Agent`, `Key`,
-`DoorPanel`, `DoorFrame`, `Wall`, `Floor`, `Goal`); otherwise procedural primitives.
+Object types are looked up in an optional asset library first (`ASSET_NAMES`);
+otherwise procedural primitives.
 Either way every object is linked into its type's collection (`Floor`, `Walls`,
 `Doors`, `Items`, `Agent`) so later stages can toggle whole collections.
 """
@@ -25,6 +25,7 @@ from .base import (
     add_lighting,
     asset_or,
     link_only,
+    load_assets,
     make_color_material,
     make_floor_material,
     make_goal_material,
@@ -36,6 +37,7 @@ from .base import (
 
 YAW = {0: 0.0, 1: -math.pi / 2, 2: math.pi, 3: math.pi / 2}
 AGENT_Z = 0.25
+ASSET_NAMES = ("Agent", "Key", "DoorPanel", "DoorFrame", "Wall", "Floor", "Goal")
 
 
 def cell_center(x: int, y: int, z: float = 0.0) -> tuple[float, float, float]:
@@ -73,7 +75,7 @@ def _rgba(colour: str) -> tuple[float, float, float, float]:
 
 
 def _asset(
-    assets: Path | None,
+    library: dict[str, bpy.types.Object],
     name: str,
     col: bpy.types.Collection,
     fallback: Callable[[], bpy.types.Object],
@@ -82,7 +84,7 @@ def _asset(
     the procedural fallback ran (whose origin convention it controls) or a library object came
     back."""
     built = []
-    obj = asset_or(assets, name, lambda: built.append(fallback()) or built[0])
+    obj = asset_or(library, name, lambda: built.append(fallback()) or built[0])
     link_only(obj, col)
     return obj, not built
 
@@ -180,7 +182,7 @@ def _make_door(
     axis: str,
     style: Style,
     col: bpy.types.Collection,
-    assets: Path | None,
+    library: dict[str, bpy.types.Object],
 ) -> tuple[bpy.types.Object, bpy.types.Object]:
     """Frame at the cell centre; panel origin at the hinge post with `rotation_euler.z` = closed
     yaw (opening adds +π/2). Library and procedural objects are placed by the same hinge/yaw."""
@@ -191,10 +193,10 @@ def _make_door(
     else:  # wall runs along y: hinge on the top post, panel points along DIR_VEC[1]
         hinge, yaw = (cx, -(y + 0.1), 0.05), -math.pi / 2
     frame, _ = _asset(
-        assets, "DoorFrame", col, lambda: _make_door_frame(cell, colour, axis, style, col)
+        library, "DoorFrame", col, lambda: _make_door_frame(cell, colour, axis, style, col)
     )
     frame.location = (cx, cy, 0.0)
-    panel, _ = _asset(assets, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col))
+    panel, _ = _asset(library, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col))
     panel.location = hinge
     panel.rotation_euler = (0.0, 0.0, yaw)
     return frame, panel
@@ -204,6 +206,7 @@ def build_scene(
     layout: Layout, style: Style | None = None, assets: Path | None = None
 ) -> SceneObjects:
     style = style or Style()
+    library = load_assets(assets, ASSET_NAMES)
     sc = SceneObjects(style=style)
     for name in ("Floor", "Walls", "Doors", "Items", "Agent"):
         sc.collections[name] = new_collection(name)
@@ -219,7 +222,7 @@ def build_scene(
             cell = (x, y)
             if cell in layout.walls:
                 wall, _ = _asset(
-                    assets,
+                    library,
                     "Wall",
                     sc.collections["Walls"],
                     lambda c=cell: new_box(
@@ -236,7 +239,7 @@ def build_scene(
             if cell in layout.doors:
                 continue  # door cells get a frame + panel, no floor tile
             tile, _ = _asset(
-                assets,
+                library,
                 "Floor",
                 sc.collections["Floor"],
                 lambda c=cell: new_plane(
@@ -252,11 +255,11 @@ def build_scene(
             sc.floor[cell] = tile
     for cell, colour in layout.doors.items():
         sc.doors[cell] = _make_door(
-            cell, colour, door_axis(layout, cell), style, sc.collections["Doors"], assets
+            cell, colour, door_axis(layout, cell), style, sc.collections["Doors"], library
         )
     for cell, colour in layout.keys.items():
         key, from_library = _asset(
-            assets,
+            library,
             "Key",
             sc.collections["Items"],
             lambda c=cell, k=colour: _make_key(
@@ -268,7 +271,7 @@ def build_scene(
         sc.keys[cell] = key
     for cell in layout.goals:
         g, _ = _asset(
-            assets,
+            library,
             "Goal",
             sc.collections["Items"],
             lambda c=cell: new_plane(
@@ -278,7 +281,7 @@ def build_scene(
         g.location = cell_center(*cell, 0.01)
         sc.goals.append(g)
     sc.agent, _ = _asset(
-        assets,
+        library,
         "Agent",
         sc.collections["Agent"],
         lambda: _make_agent(style, sc.collections["Agent"]),

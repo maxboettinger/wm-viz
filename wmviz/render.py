@@ -61,6 +61,11 @@ class RenderConfig:
     assets: Path | None = None
     dream_layout: str = "pip"
 
+    def __post_init__(self) -> None:
+        """A value that cannot work raises ValueError here, before a scene is built for it."""
+        if self.assets is not None and not Path(self.assets).is_file():
+            raise ValueError(f"assets: no such file: {self.assets}")
+
     @property
     def anim(self) -> AnimConfig:
         from .animate import AnimConfig

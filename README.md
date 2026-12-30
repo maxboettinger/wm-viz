@@ -212,7 +212,8 @@ killed render never leaves a half-written PNG behind.
 own `.blend` file, looked up by name: `Agent`, `Key`, `DoorPanel`,
 `DoorFrame`, `Wall`, `Floor`, `Goal`. Any name not found in the library
 falls back to the procedural version, so a partial library (e.g. just a
-nicer `Agent`) works fine. Library objects are relinked into the scene's
+nicer `Agent`) works fine. Objects used more than once are copies that
+share one mesh. A missing file exits with 2. Library objects are relinked into the scene's
 per-type collections (`Floor`, `Walls`, `Doors`, `Items`, `Agent`) like
 everything else.
 

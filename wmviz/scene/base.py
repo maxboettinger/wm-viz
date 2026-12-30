@@ -287,20 +287,32 @@ def save_blend(path: Path | str) -> Path:
     return path
 
 
+def load_assets(library: Path | None, names: Sequence[str]) -> dict[str, bpy.types.Object]:
+    """The objects called `names` that `library` (.blend) holds, not linked into the scene yet."""
+    if library is None:
+        return {}
+    with bpy.data.libraries.load(str(library), link=False) as (src, dst):
+        found = [n for n in names if n in src.objects]
+        dst.objects = list(found)
+    return dict(zip(found, dst.objects, strict=True))
+
+
+def _copy_object(obj: bpy.types.Object) -> bpy.types.Object:
+    copy = obj.copy()
+    # Object.copy() shares the action, and keyframes of one copy would move all of them
+    if copy.animation_data is not None and copy.animation_data.action is not None:
+        copy.animation_data.action = copy.animation_data.action.copy()
+    return copy
+
+
 def asset_or(
-    library: Path | None, name: str, fallback: Callable[[], bpy.types.Object]
+    assets: dict[str, bpy.types.Object], name: str, fallback: Callable[[], bpy.types.Object]
 ) -> bpy.types.Object:
-    """Object `name` appended from `library` (.blend) if present there, else `fallback()`.
-    The appended object is linked into the scene collection and renamed uniquely by Blender."""
-    if library is not None and Path(library).exists():
-        with bpy.data.libraries.load(str(library), link=False) as (src, dst):
-            if name in src.objects:
-                dst.objects = [name]
-            else:
-                dst.objects = []
-        if dst.objects:
-            obj = dst.objects[0]
-            bpy.context.scene.collection.objects.link(obj)
-            bpy.context.view_layer.update()  # evaluate so obj.dimensions etc. are current
-            return obj
-    return fallback()
+    """Object `name` of `load_assets` if present there, else `fallback()`. The first call links the
+    loaded object into the scene collection, later calls link a copy."""
+    asset = assets.get(name)
+    if asset is None:
+        return fallback()
+    obj = _copy_object(asset) if asset.users_collection else asset
+    bpy.context.scene.collection.objects.link(obj)
+    return obj

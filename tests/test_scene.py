@@ -15,6 +15,7 @@ from wmviz.scene.base import (  # noqa: E402
     fcurves,
     keyframe_hidden,
     link_only,
+    load_assets,
     make_color_material,
     make_floor_material,
     make_goal_material,
@@ -151,7 +152,7 @@ def test_asset_or_falls_back_and_loads_from_library(tmp_path):
     reset_scene()
     made = []
     a = asset_or(
-        None,
+        load_assets(None, ["Agent"]),
         "Agent",
         lambda: (
             made.append(1)
@@ -160,15 +161,51 @@ def test_asset_or_falls_back_and_loads_from_library(tmp_path):
     )
     assert made == [1] and a.dimensions.x == pytest.approx(1.0)
     reset_scene()
-    b = asset_or(lib, "Agent", lambda: pytest.fail("fallback must not run when the asset exists"))
-    assert b.name.startswith("Agent") and b.dimensions.x == pytest.approx(0.3)
+    assets = load_assets(lib, ["Agent", "Missing"])
+    b = asset_or(
+        assets, "Agent", lambda: pytest.fail("fallback must not run when the asset exists")
+    )
+    bpy.context.view_layer.update()
+    assert b.name == "Agent" and b.dimensions.x == pytest.approx(0.3)
     assert b.name in bpy.context.scene.objects
     c = asset_or(
-        lib,
+        assets,
         "Missing",
         lambda: new_box("Missing", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection),
     )
     assert c.dimensions.x == pytest.approx(1.0)
+
+
+def test_asset_or_gives_each_call_its_own_object_and_action(tmp_path):
+    reset_scene()
+    o = new_box("Key", (0, 0, 0), (0.3, 0.3, 0.3), None, bpy.context.scene.collection)
+    o.keyframe_insert("location", frame=1)
+    lib = save_blend(tmp_path / "lib.blend")
+    reset_scene()
+    assets = load_assets(lib, ["Key"])
+    a, b = (asset_or(assets, "Key", lambda: pytest.fail("not in the library")) for _ in range(2))
+    a.location.x = 5
+    a.keyframe_insert("location", frame=1)
+    bpy.context.scene.frame_set(1)
+    assert (a.location.x, b.location.x) == (5, 0)
+
+
+def test_a_library_is_opened_once_per_scene(tmp_path):
+    """Opening it again would append another copy of the mesh and the material."""
+    reset_scene()
+    mat = make_color_material("LibWall", (1, 0, 0, 1))
+    new_box("Wall", (0, 0, 0), (1, 1, 1), mat, bpy.context.scene.collection)
+    lib = save_blend(tmp_path / "lib.blend")
+    reset_scene()
+    sc = build_scene(_first_episode("multiroom-n4s5").layout, assets=lib)
+    assert len(sc.walls) > 1 and len({w.name for w in sc.walls}) == len(sc.walls)
+    assert [m.name for m in bpy.data.materials if m.name.startswith("LibWall")] == ["LibWall"]
+
+
+def test_a_missing_library_is_an_error(tmp_path):
+    reset_scene()
+    with pytest.raises(OSError):
+        build_scene(_first_episode("doorkey6x6").layout, assets=tmp_path / "missing.blend")
 
 
 # ── MiniGrid scene builder ────────────────────────────────────────────────────
