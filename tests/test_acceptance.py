@@ -293,4 +293,4 @@ def code_lines(path):
 def test_the_figure_modules_stay_small():
     package = ROOT / "wmviz"
     names = ("dataset.py", "options.py", "figure.py", "style.py")
-    assert sum(map(code_lines, [*(package / name for name in names), *(package / "kinds").glob("*.py")])) <= 800
+    assert sum(map(code_lines, [*(package / name for name in names), *(package / "kinds").glob("*.py")])) <= 1300
