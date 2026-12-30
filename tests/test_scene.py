@@ -150,30 +150,20 @@ def test_asset_or_falls_back_and_loads_from_library(tmp_path):
     new_box("Agent", (0, 0, 0), (0.3, 0.3, 0.3), None, bpy.context.scene.collection)
     lib = save_blend(tmp_path / "lib.blend")
     reset_scene()
+    col = new_collection("Agent")
     made = []
-    a = asset_or(
-        load_assets(None, ["Agent"]),
-        "Agent",
-        lambda: (
-            made.append(1)
-            or new_box("Agent", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection)
-        ),
-    )
-    assert made == [1] and a.dimensions.x == pytest.approx(1.0)
-    reset_scene()
+
+    def fallback():
+        made.append(new_box("Made", (0, 0, 0), (1, 1, 1), None, col))
+        return made[-1]
+
+    assert asset_or(load_assets(None, ["Agent"]), "Agent", col, fallback) == (made[0], False)
     assets = load_assets(lib, ["Agent", "Missing"])
-    b = asset_or(
-        assets, "Agent", lambda: pytest.fail("fallback must not run when the asset exists")
-    )
+    a, from_library = asset_or(assets, "Agent", col, fallback)
     bpy.context.view_layer.update()
-    assert b.name == "Agent" and b.dimensions.x == pytest.approx(0.3)
-    assert b.name in bpy.context.scene.objects
-    c = asset_or(
-        assets,
-        "Missing",
-        lambda: new_box("Missing", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection),
-    )
-    assert c.dimensions.x == pytest.approx(1.0)
+    assert from_library and a.name == "Agent" and a.dimensions.x == pytest.approx(0.3)
+    assert [c.name for c in a.users_collection] == ["Agent"] and len(made) == 1
+    assert asset_or(assets, "Missing", col, fallback) == (made[1], False)
 
 
 def test_asset_or_gives_each_call_its_own_object_and_action(tmp_path):
@@ -183,7 +173,8 @@ def test_asset_or_gives_each_call_its_own_object_and_action(tmp_path):
     lib = save_blend(tmp_path / "lib.blend")
     reset_scene()
     assets = load_assets(lib, ["Key"])
-    a, b = (asset_or(assets, "Key", lambda: pytest.fail("not in the library")) for _ in range(2))
+    col = bpy.context.scene.collection
+    a, b = (asset_or(assets, "Key", col, lambda: pytest.fail("not there"))[0] for _ in range(2))
     a.location.x = 5
     a.keyframe_insert("location", frame=1)
     bpy.context.scene.frame_set(1)
@@ -304,6 +295,19 @@ def test_build_scene_object_counts_doorkey():
     _assert_linked(sc)
     assert any(o.type == "LIGHT" for o in bpy.data.objects) and bpy.context.scene.world is not None
     assert "Lava" not in bpy.data.materials  # created only for layouts with lava
+
+
+@pytest.mark.parametrize("library", [False, True])
+def test_no_cell_searches_all_objects(tmp_path, monkeypatch, library):
+    reset_scene()
+    for name in ("Wall", "Floor"):
+        new_box(name, (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection)
+    lib = save_blend(tmp_path / "lib.blend") if library else None
+    reset_scene()
+    for name in ("users_collection", "children", "children_recursive"):
+        search = property(lambda _, name=name: pytest.fail(f"{name} searches all objects"))
+        monkeypatch.setattr(bpy.types.Object, name, search)
+    build_scene(_first_episode("multiroom-n4s5").layout, assets=lib)
 
 
 def test_door_panel_origin_is_hinge_and_key_has_colour():

@@ -10,8 +10,9 @@ Either way every object is linked into its type's collection (`Floor`, `Walls`,
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 import bpy
@@ -24,6 +25,7 @@ from .base import (
     Style,
     add_lighting,
     asset_or,
+    box_mesh,
     link_only,
     load_assets,
     make_color_material,
@@ -32,7 +34,9 @@ from .base import (
     make_wall_material,
     new_box,
     new_collection,
+    new_mesh_object,
     new_plane,
+    plane_mesh,
 )
 
 YAW = {0: 0.0, 1: -math.pi / 2, 2: math.pi, 3: math.pi / 2}
@@ -72,21 +76,6 @@ class SceneObjects:
 def _rgba(colour: str) -> tuple[float, float, float, float]:
     r, g, b = COLOR_RGB.get(colour, COLOR_RGB["grey"])
     return (r, g, b, 1.0)
-
-
-def _asset(
-    library: dict[str, bpy.types.Object],
-    name: str,
-    col: bpy.types.Collection,
-    fallback: Callable[[], bpy.types.Object],
-) -> tuple[bpy.types.Object, bool]:
-    """`asset_or` + link into `col`. Returns (object, from_library) so a caller can tell whether
-    the procedural fallback ran (whose origin convention it controls) or a library object came
-    back."""
-    built = []
-    obj = asset_or(library, name, lambda: built.append(fallback()) or built[0])
-    link_only(obj, col)
-    return obj, not built
 
 
 def _make_agent(style: Style, col: bpy.types.Collection) -> bpy.types.Object:
@@ -192,11 +181,13 @@ def _make_door(
         hinge, yaw = (x + 0.1, cy, 0.05), 0.0
     else:  # wall runs along y: hinge on the top post, panel points along DIR_VEC[1]
         hinge, yaw = (cx, -(y + 0.1), 0.05), -math.pi / 2
-    frame, _ = _asset(
+    frame, _ = asset_or(
         library, "DoorFrame", col, lambda: _make_door_frame(cell, colour, axis, style, col)
     )
     frame.location = (cx, cy, 0.0)
-    panel, _ = _asset(library, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col))
+    panel, _ = asset_or(
+        library, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col)
+    )
     panel.location = hinge
     panel.rotation_euler = (0.0, 0.0, yaw)
     return frame, panel
@@ -216,21 +207,23 @@ def build_scene(
         make_goal_material(style),
     )
     lava_mat = make_color_material("Lava", style.lava_color, emission=4.0) if layout.lava else None
+    wall_mesh = box_mesh(wall_mat)
+    tile_mesh = cache(lambda material: plane_mesh(1.0, material))
     W, H = layout.width, layout.height
     for x in range(W):
         for y in range(H):
             cell = (x, y)
             if cell in layout.walls:
-                wall, _ = _asset(
+                wall, _ = asset_or(
                     library,
                     "Wall",
                     sc.collections["Walls"],
-                    lambda c=cell: new_box(
+                    lambda c=cell: new_mesh_object(
                         f"Wall_{c[0]}_{c[1]}",
+                        wall_mesh.copy(),
                         cell_center(*c, style.wall_height / 2),
-                        (1, 1, style.wall_height),
-                        wall_mat,
                         sc.collections["Walls"],
+                        scale=(1, 1, style.wall_height),
                     ),
                 )
                 wall.location = cell_center(x, y, style.wall_height / 2)
@@ -238,15 +231,14 @@ def build_scene(
                 continue
             if cell in layout.doors:
                 continue  # door cells get a frame + panel, no floor tile
-            tile, _ = _asset(
+            tile, _ = asset_or(
                 library,
                 "Floor",
                 sc.collections["Floor"],
-                lambda c=cell: new_plane(
+                lambda c=cell: new_mesh_object(
                     f"Floor_{c[0]}_{c[1]}",
+                    tile_mesh(lava_mat if c in layout.lava else floor_mat).copy(),
                     cell_center(*c),
-                    1.0,
-                    lava_mat if c in layout.lava else floor_mat,
                     sc.collections["Floor"],
                 ),
             )
@@ -258,7 +250,7 @@ def build_scene(
             cell, colour, door_axis(layout, cell), style, sc.collections["Doors"], library
         )
     for cell, colour in layout.keys.items():
-        key, from_library = _asset(
+        key, from_library = asset_or(
             library,
             "Key",
             sc.collections["Items"],
@@ -270,7 +262,7 @@ def build_scene(
             key.location = cell_center(*cell)
         sc.keys[cell] = key
     for cell in layout.goals:
-        g, _ = _asset(
+        g, _ = asset_or(
             library,
             "Goal",
             sc.collections["Items"],
@@ -280,7 +272,7 @@ def build_scene(
         )
         g.location = cell_center(*cell, 0.01)
         sc.goals.append(g)
-    sc.agent, _ = _asset(
+    sc.agent, _ = asset_or(
         library,
         "Agent",
         sc.collections["Agent"],

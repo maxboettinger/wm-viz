@@ -99,24 +99,48 @@ def link_only(obj: bpy.types.Object, collection: bpy.types.Collection) -> None:
     collection.objects.link(obj)
 
 
-def _new_mesh_object(
+def new_mesh_object(
     name: str,
-    verts: Sequence[Sequence[float]],
-    faces: Sequence[Sequence[int]],
+    mesh: bpy.types.Mesh,
     center: Sequence[float],
-    material: bpy.types.Material | None,
     collection: bpy.types.Collection,
+    scale: Sequence[float] = (1.0, 1.0, 1.0),
 ) -> bpy.types.Object:
     """Made through bpy.data: a bpy.ops call updates the whole scene, which makes a loop over
     cells quadratic. `matrix_world` is therefore stale until the next `view_layer.update()`."""
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = tuple(center)
+    obj.scale = tuple(scale)
+    collection.objects.link(obj)
+    return obj
+
+
+def _new_mesh(
+    name: str,
+    verts: Sequence[Sequence[float]],
+    faces: Sequence[Sequence[int]],
+    material: bpy.types.Material | None,
+) -> bpy.types.Mesh:
+    """Adding a material searches all objects. A loop over cells copies one mesh instead, and the
+    copy has the material."""
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     if material is not None:
         mesh.materials.append(material)
-    obj = bpy.data.objects.new(name, mesh)
-    obj.location = tuple(center)
-    collection.objects.link(obj)
-    return obj
+    return mesh
+
+
+def box_mesh(material: bpy.types.Material | None) -> bpy.types.Mesh:
+    """A unit cube."""
+    verts = list(product((-0.5, 0.5), repeat=3))
+    faces = [(0, 1, 3, 2), (2, 3, 7, 6), (6, 7, 5, 4), (4, 5, 1, 0), (2, 6, 4, 0), (7, 3, 1, 5)]
+    return _new_mesh("Box", verts, faces, material)
+
+
+def plane_mesh(size: float, material: bpy.types.Material | None) -> bpy.types.Mesh:
+    h = size / 2
+    verts = [(-h, -h, 0.0), (h, -h, 0.0), (-h, h, 0.0), (h, h, 0.0)]
+    return _new_mesh("Plane", verts, [(0, 1, 3, 2)], material)
 
 
 def new_box(
@@ -126,12 +150,7 @@ def new_box(
     material: bpy.types.Material | None,
     collection: bpy.types.Collection,
 ) -> bpy.types.Object:
-    """A unit cube, scaled to `dims`."""
-    verts = list(product((-0.5, 0.5), repeat=3))
-    faces = [(0, 1, 3, 2), (2, 3, 7, 6), (6, 7, 5, 4), (4, 5, 1, 0), (2, 6, 4, 0), (7, 3, 1, 5)]
-    obj = _new_mesh_object(name, verts, faces, center, material, collection)
-    obj.scale = tuple(dims)
-    return obj
+    return new_mesh_object(name, box_mesh(material), center, collection, scale=dims)
 
 
 def new_plane(
@@ -141,9 +160,7 @@ def new_plane(
     material: bpy.types.Material | None,
     collection: bpy.types.Collection,
 ) -> bpy.types.Object:
-    h = size / 2
-    verts = [(-h, -h, 0.0), (h, -h, 0.0), (-h, h, 0.0), (h, h, 0.0)]
-    return _new_mesh_object(name, verts, [(0, 1, 3, 2)], center, material, collection)
+    return new_mesh_object(name, plane_mesh(size, material), center, collection)
 
 
 # ── Materials ─────────────────────────────────────────────────────────────────
@@ -306,13 +323,18 @@ def _copy_object(obj: bpy.types.Object) -> bpy.types.Object:
 
 
 def asset_or(
-    assets: dict[str, bpy.types.Object], name: str, fallback: Callable[[], bpy.types.Object]
-) -> bpy.types.Object:
-    """Object `name` of `load_assets` if present there, else `fallback()`. The first call links the
-    loaded object into the scene collection, later calls link a copy."""
+    assets: dict[str, bpy.types.Object],
+    name: str,
+    collection: bpy.types.Collection,
+    fallback: Callable[[], bpy.types.Object],
+) -> tuple[bpy.types.Object, bool]:
+    """Object `name` of `load_assets` if present there, linked into `collection`, else `fallback()`,
+    which links its object itself. The first call uses the loaded object, later calls a copy.
+    Returns (object, from_library), because only the caller knows where the origin of a procedural
+    object is. Runs per cell, so nothing here may search all objects, as `users_collection` does."""
     asset = assets.get(name)
     if asset is None:
-        return fallback()
-    obj = _copy_object(asset) if asset.users_collection else asset
-    bpy.context.scene.collection.objects.link(obj)
-    return obj
+        return fallback(), False
+    obj = _copy_object(asset) if asset.users else asset
+    collection.objects.link(obj)
+    return obj, True
