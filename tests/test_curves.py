@@ -1,5 +1,7 @@
 """Curve figures, read back from the matplotlib artists."""
 
+import re
+
 import numpy as np
 import pytest
 from matplotlib.colors import to_rgba
@@ -361,3 +363,28 @@ def test_log_band_reaches_the_floor_only_at_the_low_step(tmp_path, limits):
     floor = axis.get_ylim()[0]
     assert min(edge[:, 1]) == floor > 0
     assert set(edge[edge[:, 1] == floor, 0]) == {1}
+
+
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        ('[axes]\nyscale = "log"\nhlines = [0]', "return: hlines must be positive"),
+        ('panel = "env"\n[axes]\nyscale = "log"\nhlines = [0]', "return, panel A: hlines"),
+        ('panel = "env"\n[axes]\nxscale = "log"', "return, panel A, none at x 0: log axis"),
+        ('[[panels]]\nmetric = "return"\n' * 2, "panels: repeated target return"),
+    ],
+)
+def test_errors_name_the_metric_and_the_panel(tmp_path, spec, message):
+    curves(tmp_path / "data", constants={"env": "A"})
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build(figure(tmp_path, BASE + spec))
+
+
+def test_panel_legends_and_bare_panel_titles_share_one_weight(tmp_path):
+    curves(tmp_path / "data", constants={"env": "A"})
+    quoted(tmp_path / "paper", constants={"env": "B"})  # no measurements, so no legend
+    spec = BASE.replace('"data"', '["data", "paper"]') + 'panel = "env"\nlegend = "panel"'
+    measured, paper = build(figure(tmp_path, spec)).axes
+    assert paper.get_legend() is None and paper.get_title() == "B"
+    assert measured.get_legend().get_title().get_fontweight() == "bold"
+    assert paper.title.get_fontweight() == "bold"

@@ -1,0 +1,62 @@
+{
+ "format_version": 1,
+ "name": "curves",
+ "resources": [
+  {
+   "name": "metrics",
+   "path": "metrics.csv",
+   "schema": {
+    "fields": [
+     {
+      "name": "arm",
+      "type": "string"
+     },
+     {
+      "name": "env",
+      "type": "string"
+     },
+     {
+      "name": "step",
+      "type": "number",
+      "unit": "steps",
+      "title": "Environment steps"
+     },
+     {
+      "name": "seed",
+      "type": "string"
+     },
+     {
+      "name": "return",
+      "type": "number",
+      "unit": "points",
+      "title": "Average return"
+     },
+     {
+      "name": "coverage",
+      "type": "number",
+      "unit": "fraction",
+      "title": "Cell coverage"
+     },
+     {
+      "name": "success",
+      "type": "number",
+      "unit": "fraction",
+      "title": "Success rate"
+     },
+     {
+      "name": "error",
+      "type": "number",
+      "unit": "ratio",
+      "title": "Error ratio"
+     }
+    ],
+    "primaryKey": [
+     "arm",
+     "env",
+     "step",
+     "seed"
+    ]
+   }
+  }
+ ]
+}

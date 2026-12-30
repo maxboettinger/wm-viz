@@ -1,0 +1,13 @@
+kind = "curves"
+data = "curves"
+line = "arm"
+y = "error"
+panel = "env"
+band = "std"
+where = {arm = ["rnd", "noveld"]}  # Control has no error
+
+[axes]
+xscale = "log"
+yscale = "log"
+hlines = [1]
+ylabel = "Error ratio"

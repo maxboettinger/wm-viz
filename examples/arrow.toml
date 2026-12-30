@@ -1,0 +1,8 @@
+kind = "maps"
+data = "maze"
+value = "visits"
+row = "arm"
+arrow = true
+maze = true
+where = {arm = ["rnd", "noveld"]}
+notes = [{row = "rnd", step = 200000, text = "Passes the door"}]

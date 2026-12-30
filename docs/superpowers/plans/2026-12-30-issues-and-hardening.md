@@ -160,9 +160,14 @@ share no file. Package 4 waits for 3: both change `render` in `cli.py`, `tests/t
 | 3 | Renderer | A1 to A5 | `render.py`, `compose.py`, `overlays.py`, `scene/`, `cli.py` (`render`), `tests/test_cli.py`, README ("Resume"), Blender tests | Opus 5.6 | 1 |
 | 4 | Trace reader and command line | A6 to A9 | `cli.py`, `trace/`, import in `preview.py`, `tests/test_cli.py`, `README.md` | Sonnet 5.6 | 3 |
 | 5 | Preview | #5 #9, A10 | `preview.py`, `mpl.py`, `aggregate.py`, `grid.py`, `animate.py`, `cli.py` (`show`) | GPT-6.2 Sol | 4 |
-| 6 | Notebook, remaining README and `wmviz/docs.md` corrections | #4 | `examples/`, `tests/test_notebook.py`, `README.md`, `wmviz/docs.md` | Sonnet 5.6 | 2, 5 |
+| 6 | Notebook, images in the docs, remaining README and docs corrections | #4 | `examples/`, `docs/images/`, `tests/test_notebook.py`, `tests/test_doc_images.py`, `README.md`, `docs/format.md`, the `docs.md` files, `kinds/curves.py` | Sonnet 5.6 | 2, 5 |
 
 After package 6, Gemini 4 Neon repeats the audit with the same scripts. No fault from A1 to A11 may reproduce.
+
+Package 6 also shows each feature as an image in the README and `docs/format.md`, with the exact command that
+makes it. Max added this on 2026-12-30: "make sure you include these screenshots in the readme and/or docs md
+files (best with examples on which command to use for generating them)". The preview images follow when package 5
+is merged.
 
 Package 1 comes first because formatting touches 41 of the Python files. Any branch that exists before it conflicts
 in nearly every hunk.
@@ -176,7 +181,7 @@ in nearly every hunk.
 | 3 | Two episodes rendered to one `--out` give two different images. The 25x25 test maze builds without one `bpy.ops` call per cell. A split video with an odd width plays. A missing `--assets` file and `--frames-per-step 0` exit 2 before the scene is built |
 | 4 | `wmviz list RUN \| jq` works. An `index.csv` cut inside its last field lists all complete episodes. A malformed reference exits 2 with an empty stdout. No damaged input from the audit gives a traceback. `list` starts without importing numpy. A test pins `--before-step` and `--latest` as the README describes them |
 | 5 | Four headings give four different images. `--steps` and `--dwell` show a long stop in a synthetic episode. An opened door is drawn open. After a second pickup the carried key has the colour of the second key |
-| 6 | The notebook test runs every cell, and a failing `wmviz` call fails the test |
+| 6 | The notebook test runs every cell, and a failing `wmviz` call fails the test. A test runs the command beside every image in the README and `docs/format.md` |
 
 The comparison set: the three documentation examples, a synthetic case with a shared `style.toml`, several metrics,
 one step, a missing method and `scale = "row"`, and Max's eight real figures (local only, never committed).

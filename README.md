@@ -13,8 +13,11 @@ terminal, as a PNG, or as a rendered Blender animation.
 
 ![A DoorKey-6x6 training episode, top-down, with the exploration trail (coloured by time) and the visit heatmap](docs/doorkey6x6-ep4.png)
 
-*`wmviz render doorkey6x6/ep000004 --preview --trail --heatmap --hud --still 327`
-— rendered against `tests/fixtures`, 960×540, no camera tricks.*
+The command that renders it from `tests/fixtures`, at 960×540:
+
+```bash
+wmviz --logs tests/fixtures render doorkey6x6/ep000004 --preview --trail --heatmap --hud --still 327 --out docs/doorkey6x6-ep4.png
+```
 
 `wmviz render` produces Blender animations and stills. It is the only
 command that needs Blender's `bpy` package.
@@ -105,6 +108,13 @@ wmviz render doorkey6x6 --first-success --camera follow,topdown --still 120 --ou
 
 The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 
+[examples/demo.ipynb](examples/demo.ipynb) runs `check`, `draw`, `list`, `pick`,
+`show` and `render` in a notebook:
+
+```bash
+uv run --extra blender --with jupyterlab jupyter lab examples/demo.ipynb
+```
+
 ## Command reference
 
 | Command | What it does |
@@ -112,7 +122,7 @@ The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 | `wmviz runs` | Lists every run under `--logs` that contains traces, with env, exploration method, episode count and last recorded step |
 | `wmviz list RUN` | Lists the episodes of a run. Accepts the filters below plus `--sort`, `--asc`, `--limit` |
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
-| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`). `--steps START:END` limits both maps and `--dwell` adds stationary-stop rings to the preview |
+| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`). `--steps START:END` limits both maps and `--dwell` adds stationary-stop rings to the preview, see [Reading the map](#reading-the-map) |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
 | `wmviz check FOLDER` | Validates a dataset folder and prints its columns and values as JSON |
 | `wmviz draw FIGURE` | Draws a figure file, see [Paper figures](#paper-figures). `--out PATH` sets the image and its format |
@@ -124,7 +134,7 @@ plus the filters and one selector below. `<run>/123` is accepted too.
 
 | Option | Keeps episodes that… |
 |---|---|
-| `--phase P` | belong to phase `P`: `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
+| `--phase P` | belong to phase `P`: `train`, `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
 | `--actor A` | were played by actor `A`: `task`, `explorer`, `random` |
 | `--after-step N` / `--before-step N` | started at or after / started at or before global env step `N` |
 | `--success` / `--no-success` | reached the goal / did not |
@@ -349,7 +359,29 @@ what the figure needs, and with 2 if the command line or the figure file is
 wrong.
 
 [docs/format.md](docs/format.md) describes both file formats and every option,
-with a complete example of each kind.
+with a complete example of each kind and an image for each layout.
+
+[examples/](examples) holds synthetic datasets and figure files. Run these
+from the repository root. Four panels with their own axes and legends
+([examples/panels.toml](examples/panels.toml)):
+
+```bash
+wmviz draw examples/panels.toml --out docs/images/panels.png
+```
+
+![Four panels for return, coverage, success rate and error ratio, each with its own axes, label and legend](docs/images/panels.png)
+
+*Invented numbers. They say nothing about RND, NovelD or any other method.*
+
+Visit maps along a time arrow ([examples/arrow.toml](examples/arrow.toml)):
+
+```bash
+wmviz draw examples/arrow.toml --out docs/images/arrow.png
+```
+
+![Visit maps of RND and NovelD above and below a time arrow from 100K to 300K steps, with the maze on the left](docs/images/arrow.png)
+
+*Invented numbers. They say nothing about RND, NovelD or any other method.*
 
 To add a kind of figure, write `wmviz/kinds/<name>.py` with a dataclass
 `Options` and a function `draw(table, options, style)` that returns a
@@ -357,41 +389,44 @@ matplotlib `Figure`. Then add it to `KINDS` in `wmviz/kinds/__init__.py`.
 
 ## Reading the map
 
-`show` draws the layout top-down. Each cell shows how many times the
-agent stood on it: digits for 1–9, `*` for ten or more. `S` and `E` mark
-where the episode started and ended, `D`/`K`/`G` are doors, keys and the
-goal, `#` walls, `.` is unvisited floor. The PNG preview (`--png`) draws
-the path in time order, from dark early actions to yellow late actions.
-A white circle marks the start when it differs from the end. A dark
-triangle points along the final heading. Doors are outlined when open
-and filled when closed. Doors and keys show their final state, and a
-badge beside the triangle shows what the agent carries. The PNG crops
-space outside the maze and keeps one empty cell of margin where available.
-Its pixel width stays fixed for the layout, so the maze grows to fill it.
+`show` draws the layout top-down. In the ASCII map each cell shows how many
+times the agent stood on it: digits for 1–9, `*` for ten or more. `S` and `E`
+mark where the episode started and ended, `D`/`K`/`G` are doors, keys and the
+goal, `#` walls, `~` lava, `.` is unvisited floor.
 
-Use `--steps START:END` to select an inclusive range in both maps.
-Pose 0 is reset. Pose N is the state after N actions. The bounds default
-to reset and the final pose, and values outside the episode are clamped.
-For example, `--steps 38:94` shows 56 actions, `--steps :94` begins at
-reset, and `--steps 94:94` shows a single pose. Reversed or malformed
-bounds exit 2 before writing a file.
+The PNG preview (`--png`) draws the path from dark early actions to yellow late
+ones. A white circle marks the start, unless the agent ends there, and a dark
+triangle points along the final heading. A door is outlined when open and filled when closed.
 
-The ASCII map counts poses within the range and keeps the reset layout
-as a reference. The PNG shows the heading, doors and keys at END.
-Trail colours follow action time inside the range. If the agent stops
-before END, the last visible move may have an earlier colour than yellow.
+One DoorKey episode, in full and after its first 105 actions:
 
-Add `--dwell` to `--png` to see where the agent stayed. A stop counts
-consecutive actions in the same cell, including turns and failed moves.
-Each ring represents that cell's longest uninterrupted stop in the
-selected range. Stops of 1 to 3 actions get no ring. Ring widths mark
-4 to 11, 12 to 23, 24 to 47, and 48 or more actions. The preview names
-the longest stop and its cell even when the stop is too short for a ring.
+```bash
+wmviz --logs tests/fixtures show doorkey6x6/ep000004 --png docs/images/preview-doorkey.png
+wmviz --logs tests/fixtures show doorkey6x6/ep000004 --steps :105 --png docs/images/preview-steps.png
+```
 
-The header line above the map is the index row for that episode: phase,
-actor, reset seed, global step range, length, return, success, cells and
-coverage, the step of the first key / door / goal event, rooms entered
-(MultiRoom only) and the layout hash. These values cover the full episode.
+| Whole episode | `--steps :105` |
+|:---:|:---:|
+| ![The path runs from the start through the open door to the goal, where the agent looks down](docs/images/preview-doorkey.png) | ![The path of the first 105 actions, with the door closed and a key beside the agent](docs/images/preview-steps.png) |
+
+On the left the agent ends on the green goal, looking down, the door is open and
+the key lies where the agent dropped it. On the right the door is still closed,
+and the small key beside the triangle shows that the agent carries it.
+
+`--dwell` shows where the agent stayed, here in a MultiRoom episode:
+
+```bash
+wmviz --logs tests/fixtures show multiroom-n4s5/ep000012 --dwell --png docs/images/preview-dwell.png
+```
+
+![A MultiRoom maze with rings of different widths around the cells of the first room](docs/images/preview-dwell.png)
+
+A ring marks the longest uninterrupted stop in a cell, and a wider ring means
+more actions. The line above the maze names the longest stop and its cell. The
+outlined purple square is an open door.
+
+[docs/preview.md](docs/preview.md) describes the step bounds, the ring widths
+and the header line in full.
 
 ## Using the reader from Python
 
@@ -458,10 +493,11 @@ this file contract.
 ```
 wmviz/trace/reader.py     Index, IndexRow, Episode, Layout, parse_ref, find_runs
 wmviz/trace/selectors.py  Filters, apply_filters, sort_rows, pick
-wmviz/preview.py          ascii_map, save_png
+wmviz/trace/keys.py       replay of where each key is, step by step
+wmviz/preview.py          ascii_map, save_png, step ranges
 wmviz/compose.py          stacking, labels, HUD, picture-in-picture, split view (no bpy)
-wmviz/aggregate.py        cumulative visit counts for the heatmap overlay (no bpy)
-wmviz/grid.py             MiniGrid palette and heading vectors shared by mpl.py and the bpy layer
+wmviz/aggregate.py        visit counts for the heatmap, stop lengths for --dwell (no bpy)
+wmviz/grid.py             MiniGrid palette and headings shared by mpl.py and the bpy layer
 wmviz/mpl.py              matplotlib drawing behind save_png (no bpy)
 wmviz/dataset.py          datasets: load, stack, where, distinct, reduce (no bpy)
 wmviz/jsonline.py         the line of an entry in datapackage.json, for error messages
@@ -476,6 +512,9 @@ wmviz/cameras.py          topdown/follow/fpv/orbit/iso presets (bpy)
 wmviz/overlays.py         trail, heatmap overlays (bpy)
 wmviz/render.py           RenderConfig, frame rendering, resume, mp4 (bpy at call time)
 wmviz/cli.py              the wmviz command (runs, list, pick, show, render, check, draw)
+examples/                 synthetic datasets, figure files and demo.ipynb
+docs/format.md            dataset and figure file formats
+docs/preview.md           how to read the previews of an episode
 scripts/ci.sh             every check, as CI runs it
 scripts/trim_trace.py     trims a full wm trace down to a small fixture
 tests/                    unit tests + contract tests against real wm traces
@@ -495,7 +534,6 @@ uv sync --extra blender            # the dev group with pytest, ruff and ty come
 scripts/ci.sh blender              # every check, the Blender tests included (Python 3.13)
 scripts/ci.sh                      # every check without Blender
 uv run ruff format .               # fixes the format
-git config blame.ignoreRevsFile .git-blame-ignore-revs   # git blame skips the formatting
 ```
 
 `scripts/ci.sh` runs `ruff check`, `ruff format --check`, `ty check` and
@@ -511,6 +549,9 @@ so a format drift in `wm` shows up here. To refresh the fixtures after a
 Tests that need `bpy` (scene building, rendering) are marked `slow` and
 skip automatically when `bpy` isn't importable. While you work on something
 else, `uv run pytest -q -m "not slow"` leaves them out.
+
+The images in `docs/images/` are the output of the commands beside them, and a
+test runs every command.
 
 Note that `MiniGrid-MultiRoom-N4-S5-v0` generates six rooms, not four —
 an upstream naming quirk in `minigrid`, documented in the fixtures README.

@@ -24,6 +24,8 @@ This module is a contract mirror of the `wm` repo's trace writer. The format it 
 
 **`Layout.from_grid(grid, rooms=None)`** decodes a MiniGrid `(W, H, 3)` uint8 grid (object index, color index, state) into per-type coordinate collections: `walls` (a set), `doors`/`keys` (dicts of position → color name), `goals`/`lava` (sets). This mirrors `grid.encode()`'s layout as produced by `wm`, decoded here using the copied `IDX_TO_OBJECT`/`IDX_TO_COLOR` tables rather than importing `minigrid`.
 
+**`keys.py`** replays where each key of an episode is, step by step, from the layout and the carried object of the trace. `replay_keys(ep, end)` returns the keys on the floor, the colour of the carried one and the moves. The PNG preview and the Blender animation both use it.
+
 **`selectors.py`** operates purely on `list[IndexRow]` with no I/O:
 - `apply_filters(rows, Filters)` — `Filters` is a dataclass of optional predicates (`phase`, `actor`, `after_step`/`before_step` on `start_step`, `success`, `min_cells` on `unique_cells`, and `layout` — either a `layout_hash` prefix or a `"seed:<n>"` string matched against `IndexRow.seed`).
 - `sort_rows(rows, key, descending=True)` — `key` must be one of `SORT_KEYS` (`return`, `unique_cells`, `length`, `start_step`, `episode_id`, `coverage_pct`); unknown keys raise `ValueError` naming the valid set. Rows with `coverage_pct is None` sort as `-1.0` (last when descending).

@@ -115,6 +115,8 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `colormap` | maps | Name of a matplotlib colour map, default `"Reds"` |
 | `notes` | maps | List of tables with `row`, `step` and `text`. The text appears below that map |
 
+The images on this page are drawn from the synthetic datasets [examples/curves](../examples/curves) and [examples/maze](../examples/maze). Their numbers are invented and say nothing about RND, NovelD or any other method. Their figure files share the method styles in [examples/style.toml](../examples/style.toml). Run the commands from the repository root.
+
 ### Curve axes and panel order
 
 Put defaults in `[axes]`. Each `[[panels]]` entry can replace any of these settings.
@@ -128,11 +130,100 @@ Put defaults in `[axes]`. Each `[[panels]]` entry can replace any of these setti
 
 Select a panel with `value`, a value of the `panel` column after `where` filters the rows. If `y` lists several metrics, also give the column name in `metric`. A `metric` alone selects every panel of that metric. A setting for one exact panel wins over a metric setting, in either order. Each selector can occur once.
 
+Four metrics with their own axes, labels and legends. `[[panels]]` selects each by `metric`, and `legend = "panel"` lists only the methods of that panel. The error panel has no Control, which has no error. [examples/panels.toml](../examples/panels.toml):
+
+```toml
+kind = "curves"
+data = "curves"
+line = "arm"
+y = ["return", "coverage", "success", "error"]
+columns = 2
+legend = "panel"
+where = {env = "Rooms"}
+
+[[panels]]
+metric = "return"
+ylim = [0, 12]
+hlines = [10]
+
+[[panels]]
+metric = "coverage"
+ylabel = "Visited share of cells"
+
+[[panels]]
+metric = "success"
+xscale = "log"
+xlabel = "Steps (log scale)"
+
+[[panels]]
+metric = "error"
+xscale = "log"
+yscale = "log"
+hlines = [1]
+```
+
+```bash
+wmviz draw examples/panels.toml --out docs/images/panels.png
+```
+
+![Four panels for return, coverage, success rate and error ratio, each with its own axes, label and legend](images/panels.png)
+
+*Invented numbers. They say nothing about the methods.*
+
 Metrics always appear in the order of `y`. Every metric uses the same panel order. Values appear in the order of their first mention in any `[[panels]]` entry, then in the order they appear in the data. A selector alone is enough to place a value. Entries with only `metric` leave the order unchanged.
+
+Two metrics in two environments. Each row is a metric and each column is a value of the `panel` column. The entry with only `metric` gives both return panels the same y range. [examples/metrics.toml](../examples/metrics.toml):
+
+```toml
+kind = "curves"
+data = "curves"
+line = "arm"
+y = ["return", "coverage"]
+panel = "env"
+columns = 2
+
+[[panels]]
+metric = "return"
+ylim = [0, 12]
+```
+
+```bash
+wmviz draw examples/metrics.toml --out docs/images/metrics.png
+```
+
+![Return and coverage in rows, the environments Rooms and Keys in columns](images/metrics.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 A quoted point carries its own label and adds no entry to a panel legend.
 
 Automatic limits include reference lines. A linear y axis with unit `fraction` keeps its default range of −0.04 to 1.04 unless you set `ylim`. A log axis needs positive limits and reference values. A nonpositive coordinate, mean, visible seed or quoted number on that axis stops the drawing with exit 1, even outside the limits. Filter out such rows or export positive data before drawing. A band can reach zero even with positive measurements. The band then extends to the bottom of the plot and `draw` prints one note on stderr.
+
+Log axes with a reference line at 1 and a band of one standard deviation. [examples/log.toml](../examples/log.toml):
+
+```toml
+kind = "curves"
+data = "curves"
+line = "arm"
+y = "error"
+panel = "env"
+band = "std"
+where = {arm = ["rnd", "noveld"]}  # Control has no error
+
+[axes]
+xscale = "log"
+yscale = "log"
+hlines = [1]
+ylabel = "Error ratio"
+```
+
+```bash
+wmviz draw examples/log.toml --out docs/images/log.png
+```
+
+![Error ratio on log-log axes with a dashed line at 1 and a shaded band, one panel per environment](images/log.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 With measurements at a single step and no other x values, a linear x axis without `xlim` puts methods side by side and includes the step in the x label. With log x or explicit x limits, the marks stay at the measured x value. Small dots show seeds, the large mark shows the mean and the vertical line shows the band.
 
@@ -141,6 +232,64 @@ With measurements at a single step and no other x values, a linear x axis withou
 Each `[[columns]]` entry needs a `value` from the displayed maps after `where` and `steps`. Use the same type as in the data, just as for panel values. The numbers `1` and `1.0` select the same column. The string `"1"` is different. List each value at most once. Unlisted values follow in the usual sorted order.
 
 Use `label` to replace the heading or arrow tick. With `scale = "column"`, `bar` names the bar below that column. The same value lines up across rows, with gaps for missing maps. With `scale = "row"`, use a method key such as `bar_labels.noveld = "Visits"` at the top level. Bars use the value column label by default. Labels never convert units.
+
+The three bonuses reach about 0.13, 0.33 and 3.2, so each column has its own colour range. [examples/columns.toml](../examples/columns.toml):
+
+```toml
+kind = "maps"
+data = "maze"
+value = "bonus"
+row = "env"
+column = "arm"
+scale = "column"
+where = {step = 300000}
+
+[[columns]]
+value = "rnd"
+label = "RND"
+bar = "RND bonus"
+
+[[columns]]
+value = "noveld"
+label = "NovelD"
+bar = "NovelD bonus"
+
+[[columns]]
+value = "deir"
+label = "DEIR"
+bar = "DEIR reward"
+```
+
+```bash
+wmviz draw examples/columns.toml --out docs/images/columns.png
+```
+
+![Three maps of the same maze for RND, NovelD and DEIR with a horizontal colour bar under each](images/columns.png)
+
+*Invented numbers. They say nothing about the methods.*
+
+### Time arrows and the maze
+
+`arrow = true` places the maps along a time arrow, with one method above it and the next below it. `maze = true` draws the maze beside them. [examples/arrow.toml](../examples/arrow.toml):
+
+```toml
+kind = "maps"
+data = "maze"
+value = "visits"
+row = "arm"
+arrow = true
+maze = true
+where = {arm = ["rnd", "noveld"]}
+notes = [{row = "rnd", step = 200000, text = "Passes the door"}]
+```
+
+```bash
+wmviz draw examples/arrow.toml --out docs/images/arrow.png
+```
+
+![Visit maps of RND and NovelD above and below a time arrow from 100K to 300K steps, with the maze on the left](images/arrow.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 Each map shows the mean over seeds. The colour range includes zero and the cell means of the displayed maps in that group. Cells with missing or zero values stay blank. A group with only blank cells has no bar.
 

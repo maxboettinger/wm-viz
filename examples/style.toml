@@ -1,0 +1,17 @@
+# Shared by every figure file in this folder.
+[styles.none]
+label = "Control"
+colour = "#4b5563"
+line = ":"
+
+[styles.rnd]
+label = "RND"
+colour = "#0072b2"
+
+[styles.noveld]
+label = "NovelD"
+colour = "#d55e00"
+line = "--"
+
+[styles.deir]
+label = "DEIR"

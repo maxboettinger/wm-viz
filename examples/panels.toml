@@ -1,0 +1,27 @@
+kind = "curves"
+data = "curves"
+line = "arm"
+y = ["return", "coverage", "success", "error"]
+columns = 2
+legend = "panel"
+where = {env = "Rooms"}
+
+[[panels]]
+metric = "return"
+ylim = [0, 12]
+hlines = [10]
+
+[[panels]]
+metric = "coverage"
+ylabel = "Visited share of cells"
+
+[[panels]]
+metric = "success"
+xscale = "log"
+xlabel = "Steps (log scale)"
+
+[[panels]]
+metric = "error"
+xscale = "log"
+yscale = "log"
+hlines = [1]
