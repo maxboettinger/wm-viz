@@ -10,7 +10,7 @@ import bpy
 from .aggregate import cumulative_visit_counts
 from .animate import AnimConfig, step_frame
 from .scene.base import (
-    keyframe_hidden,
+    keyframe_hidden_alone,
     make_object_color_material,
     new_collection,
     set_interpolation,
@@ -74,11 +74,11 @@ def add_trail(
         seg.scale = (1.0, 1.0, length)
         col.objects.link(seg)
         seg.color = time_color(t / T)
-        keyframe_hidden(seg, 1, True)
+        keyframe_hidden_alone(seg, 1, True)
         f = step_frame(t, cfg)
         if f > 1:
-            keyframe_hidden(seg, f - 1, True)
-        keyframe_hidden(seg, f, False)
+            keyframe_hidden_alone(seg, f - 1, True)
+        keyframe_hidden_alone(seg, f, False)
         segs.append(seg)
     bpy.data.meshes.remove(mesh)
     bpy.context.view_layer.update()  # objects made through bpy.data have no matrix_world before

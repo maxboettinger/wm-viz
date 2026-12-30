@@ -68,6 +68,16 @@ def test_trail_segments_join_cell_centres_and_appear_in_time():
     assert tuple(segs[0].color) != tuple(segs[-1].color)
 
 
+def test_no_trail_segment_searches_all_objects(monkeypatch):
+    reset_scene()
+    ep = _ep()
+    sc = build_scene(ep.layout)
+    for name in ("users_collection", "children", "children_recursive"):
+        search = property(lambda _, name=name: pytest.fail(f"{name} searches all objects"))
+        monkeypatch.setattr(bpy.types.Object, name, search)
+    assert add_trail(sc, ep, AnimConfig())
+
+
 def test_heatmap_keyframes_tile_colours():
     reset_scene()
     ep = _ep()

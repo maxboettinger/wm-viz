@@ -78,13 +78,19 @@ def set_linear(obj: bpy.types.Object) -> None:
 
 
 def keyframe_hidden(obj: bpy.types.Object, frame: int, hidden: bool) -> None:
-    """Keyframe render+viewport visibility of `obj` and all its descendants at `frame`
-    (booleans hold until the next key; Blender does not propagate hide_* through parenting)."""
+    """`keyframe_hidden_alone` for `obj` and all its descendants (Blender does not propagate
+    hide_* through parenting). Finding them searches all objects of the scene."""
     for o in (obj, *obj.children_recursive):
-        o.hide_render = hidden
-        o.hide_viewport = hidden
-        o.keyframe_insert("hide_render", frame=frame)
-        o.keyframe_insert("hide_viewport", frame=frame)
+        keyframe_hidden_alone(o, frame, hidden)
+
+
+def keyframe_hidden_alone(obj: bpy.types.Object, frame: int, hidden: bool) -> None:
+    """Keyframe render+viewport visibility of `obj` at `frame` (booleans hold until the next
+    key)."""
+    obj.hide_render = hidden
+    obj.hide_viewport = hidden
+    obj.keyframe_insert("hide_render", frame=frame)
+    obj.keyframe_insert("hide_viewport", frame=frame)
 
 
 def new_collection(name: str) -> bpy.types.Collection:
