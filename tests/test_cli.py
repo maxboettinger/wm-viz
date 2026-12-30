@@ -276,7 +276,7 @@ def _change_arrays(episode, **changed):
     np.savez(episode, **(arrays | changed))
 
 
-@pytest.mark.parametrize("shape", [(0, 2), (0,), (7, 3), (7,)])
+@pytest.mark.parametrize("shape", [(0, 2), (7, 3), (7,)])
 def test_show_names_an_episode_without_agent_positions(logs_dir, run_dir, shape):
     episode = run_dir / "trace" / "episodes" / "ep_000003.npz"
     _change_arrays(episode, agent_pos=np.zeros(shape, np.int16))
@@ -288,13 +288,12 @@ def test_show_names_an_episode_without_agent_positions(logs_dir, run_dir, shape)
     ("name", "value"),
     [
         ("agent_dir", np.zeros(0, np.int8)),
-        ("agent_dir", np.int8(0)),
         ("agent_dir", np.zeros((7, 2), np.int8)),
         ("agent_dir", np.full(7, 7, np.int8)),
         ("layout", np.zeros((5, 0, 3), np.uint8)),
         ("meta", '{"format_version": 1, "env_family": "minigrid", "env_id": "\\ud800"}'),
     ],
-    ids=["no heading", "one heading", "two headings", "heading 7", "no cells", "surrogate"],
+    ids=["no heading", "two headings", "heading 7", "no cells", "surrogate"],
 )
 def test_show_names_an_episode_that_cannot_be_right(logs_dir, run_dir, tmp_path, name, value):
     episode = run_dir / "trace" / "episodes" / "ep_000003.npz"

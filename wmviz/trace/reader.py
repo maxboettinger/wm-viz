@@ -7,7 +7,6 @@ logs/<run>/trace/index.csv + logs/<run>/trace/episodes/ep_NNNNNN.npz.
 from __future__ import annotations
 
 import csv
-import io
 import json
 import math
 import re
@@ -127,29 +126,25 @@ class IndexRow:
 
 
 def _index_rows(path: Path, data: bytes) -> list[IndexRow]:
-    """The rows of complete CSV lines. A line that does not parse raises with its number."""
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        line = data.count(b"\n", 0, e.start) + 1
-        raise TraceError(f"{path}:{line}: not UTF-8") from e
-    reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+    """The rows of complete CSV lines, one record per line as `wm` writes them. A line that does
+    not parse raises with its number."""
+    names: list[str] = []
     rows = []
-    end = 0  # the last line of the last record that parsed
-    try:
-        _ = reader.fieldnames  # reads the header
-        end = reader.line_num
-        for d in reader:
-            # DictReader files surplus values under None and fills missing ones with None
-            if None in d or None in d.values():
+    for number, line in enumerate(data.splitlines(), start=1):
+        try:
+            fields = next(csv.reader([line.decode("utf-8")], strict=True))
+            if not fields:  # a blank line
+                continue
+            if not names:
+                names = fields
+                continue
+            if len(fields) != len(names):
                 raise ValueError("not as many fields as the header")
-            rows.append(IndexRow.from_csv(d))
-            end = reader.line_num
-    # an unclosed quote runs over the following lines, so name the line where the record starts
-    except KeyError as e:
-        raise TraceError(f"{path}:{end + 1}: no column {e}") from e
-    except (csv.Error, ValueError) as e:
-        raise TraceError(f"{path}:{end + 1}: {e}") from e
+            rows.append(IndexRow.from_csv(dict(zip(names, fields, strict=True))))
+        except KeyError as e:
+            raise TraceError(f"{path}:{number}: no column {e}") from e
+        except (csv.Error, ValueError) as e:  # a decoding error is a ValueError
+            raise TraceError(f"{path}:{number}: {e}") from e
     return rows
 
 

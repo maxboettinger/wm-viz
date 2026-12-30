@@ -152,3 +152,11 @@ def test_index_rejects_a_file_name_with_a_nul_byte(run_dir):
     _append_row(index, file="episodes/ep\0.npz")
     with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
         Index.load(run_dir)
+
+
+def test_index_names_the_damaged_line_behind_a_blank_one(run_dir):
+    index = run_dir / "trace" / "index.csv"
+    header, row = index.read_bytes().splitlines(keepends=True)[:2]
+    index.write_bytes(header + row + b"\r\n" + b"1,eval,task\r\n")
+    with pytest.raises(TraceError, match=re.escape(f"{index}:4:")):
+        Index.load(run_dir)
