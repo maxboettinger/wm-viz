@@ -279,17 +279,17 @@ def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
 
 
 def _read_arrays(path: Path, z: NpzFile, meta: dict[str, Any]) -> dict[str, np.ndarray]:
-    """The arrays of the README's format table that the file holds, each with its number of
-    dimensions and a size that fits the episode. None stands for a size any episode may have."""
+    """The arrays of the README's format table that the file holds. Each holds real numbers or
+    booleans, with the number of dimensions and the sizes of the table. None stands for a size that
+    any episode may have. An array of four dimensions holds images, which have no empty side."""
     states = z["actions"].size + 1  # before each step and after the last
-    start = int(z["dream_start"].flat[0]) if "dream_start" in z.files else None
-    shapes: dict[str, tuple[int | None, ...]] = {
+    shapes: dict[str, tuple[int | None, ...] | None] = {
         "layout": (None, None, 3),
         "rooms": (None, 4),
         "actions": (None,),
         "rewards": (states - 1,),
-        "terminated": (),
-        "truncated": (),
+        "terminated": None,  # read with `bool`, which takes any single value
+        "truncated": None,
         "agent_pos": (states, 2),
         "agent_dir": (states,),
         "carrying": (states,),
@@ -297,7 +297,7 @@ def _read_arrays(path: Path, z: NpzFile, meta: dict[str, Any]) -> dict[str, np.n
         "door_open": (states, z["door_pos"].size // 2),
         "obs": (states, None, None, None),
         "dream_start": (),
-        "recon_frames": (start, None, None, None),
+        "recon_frames": (None, None, None, None),
         "dream_frames": (None, None, None, None),
     }
     arrays = {}
@@ -305,15 +305,26 @@ def _read_arrays(path: Path, z: NpzFile, meta: dict[str, Any]) -> dict[str, np.n
         if name not in z.files:
             continue
         array = arrays[name] = z[name]
-        # `wm` marks observations that are not images, so only their number is fixed
-        if name == "obs" and meta.get("obs_layout") == "native":
+        if array.dtype.kind not in "biuf":
+            raise TraceError(
+                f"{path}: damaged episode file, {name} holds {array.dtype}, not numbers"
+            )
+        # `wm` marks observations that are not images, so only their number is fixed. A dream
+        # shows its observations, so there they are images.
+        if name == "obs" and meta.get("obs_layout") == "native" and "dream_start" not in z.files:
             want = (states, *array.shape[1:])
+        if want is None:
+            continue
         if array.ndim != len(want) or any(
             n is not None and n != size for n, size in zip(want, array.shape, strict=True)
         ):
             raise TraceError(
                 f"{path}: damaged episode file, "
                 f"{name} has shape {array.shape}, not {str(want).replace('None', 'any')}"
+            )
+        if len(want) == 4 and 0 in array.shape[1:]:
+            raise TraceError(
+                f"{path}: damaged episode file, {name} has shape {array.shape}, an empty image"
             )
     return arrays
 
@@ -366,6 +377,9 @@ class Episode:
             layout = Layout.from_grid(arrays["layout"], arrays.get("rooms"))
             if not (layout.width and layout.height):
                 raise TraceError(f"{path}: damaged episode file, layout has no cells")
+            agent_pos = arrays["agent_pos"]
+            if not ((agent_pos >= 0) & (agent_pos < (layout.width, layout.height))).all():
+                raise TraceError(f"{path}: damaged episode file, agent_pos leaves the layout")
             agent_dir = arrays["agent_dir"].astype(np.int64)
             if not np.isin(agent_dir, range(4)).all():
                 raise TraceError(f"{path}: damaged episode file, agent_dir is not a list of 0 to 3")
@@ -384,7 +398,7 @@ class Episode:
                 rewards=arrays["rewards"],
                 terminated=bool(arrays["terminated"]),
                 truncated=bool(arrays["truncated"]),
-                agent_pos=arrays["agent_pos"].astype(np.int64),
+                agent_pos=agent_pos.astype(np.int64),
                 agent_dir=agent_dir,
                 carrying=arrays["carrying"].astype(np.int64),
                 door_pos=arrays["door_pos"].astype(np.int64),

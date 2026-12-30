@@ -300,8 +300,8 @@ def _steps(table: Table, options: Options, names: list[str]) -> dict[str, list[A
     for name, wanted in options.steps.items():
         if not wanted:
             raise base.FigureError(f"steps: {name} is an empty list, leave the row out to show all")
-        if twice := [s for i, s in enumerate(wanted) if s in wanted[:i]]:
-            raise base.FigureError(f"steps: {name} lists {options.column} {twice[0]!r} twice")
+        if len(set(wanted)) < len(wanted):
+            raise base.FigureError(f"steps: {name} lists {max(wanted, key=wanted.count)!r} twice")
         if absent := [step for step in wanted if recorded[name] and step not in recorded[name]]:
             raise DatasetError(
                 f"steps: {name} has no {options.column} {absent[0]}, "

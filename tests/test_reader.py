@@ -119,10 +119,10 @@ def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
         Episode.load(tmp_path / "missing.npz")
 
 
-def _changed_episode(run_dir, out, meta_extra=None, **changed):
-    """The dream episode, which holds every array but `rooms`, with some arrays replaced."""
+def _changed_episode(run_dir, out, meta_extra=None, episode=6, **changed):
+    """By default the dream episode, which holds every array but `rooms`, with some replaced."""
     idx = Index.load(run_dir)
-    with np.load(idx.path_of(idx.by_id(6))) as z:
+    with np.load(idx.path_of(idx.by_id(episode))) as z:
         arrays = {name: z[name] for name in z.files}
     meta = json.loads(str(arrays["meta"])) | (meta_extra or {})
     np.savez(out, **arrays | {"meta": json.dumps(meta)} | changed)
@@ -139,8 +139,6 @@ def _changed_episode(run_dir, out, meta_extra=None, **changed):
         ("actions", ()),
         ("actions", (6, 1)),
         ("rewards", (5,)),
-        ("terminated", (1,)),
-        ("truncated", (6,)),
         ("agent_pos", (2, 2)),
         ("agent_dir", (5,)),
         ("carrying", (8,)),
@@ -151,7 +149,6 @@ def _changed_episode(run_dir, out, meta_extra=None, **changed):
         ("obs", (6, 8, 8, 3)),
         ("obs", (7, 192)),
         ("dream_start", (1,)),
-        ("recon_frames", (3, 8, 8, 3)),
         ("recon_frames", (2, 8, 8)),
         ("dream_frames", (8, 8, 3)),
     ],
@@ -164,10 +161,70 @@ def test_episode_rejects_an_array_that_does_not_fit(run_dir, tmp_path, name, sha
         Episode.load(bad)
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("actions", np.full(6, "2")),
+        ("rewards", np.full(6, "0")),
+        ("rewards", np.full(6, 1j)),
+        ("rewards", np.full(6, 1, "timedelta64[s]")),
+        ("terminated", np.array("no")),
+        ("obs", np.full((7, 8, 8, 3), "a")),
+        ("obs", np.zeros((7, 0, 8, 3), np.uint8)),
+        ("recon_frames", np.zeros((2, 8, 0, 3), np.uint8)),
+        ("dream_frames", np.zeros((8, 8, 8, 0), np.uint8)),
+        ("agent_pos", np.full((7, 2), 7, np.int16)),
+        ("agent_pos", np.full((7, 2), -1, np.int16)),
+        ("agent_pos", np.full((7, 2), np.nan)),
+    ],
+    ids=[
+        "text actions",
+        "text rewards",
+        "complex rewards",
+        "time rewards",
+        "text flag",
+        "text images",
+        "no height",
+        "no width",
+        "no channels",
+        "position outside",
+        "position negative",
+        "position nan",
+    ],
+)
+def test_episode_rejects_values_that_cannot_be_drawn(run_dir, tmp_path, name, value):
+    bad = _changed_episode(run_dir, tmp_path / "bad.npz", **{name: value})
+    with pytest.raises(TraceError, match=re.escape(f"{bad}: damaged episode file, {name} ")):
+        Episode.load(bad)
+
+
+def test_a_dream_needs_observations_that_are_images(run_dir, tmp_path):
+    bad = _changed_episode(
+        run_dir, tmp_path / "bad.npz", meta_extra={"obs_layout": "native"}, obs=np.zeros((7, 147))
+    )
+    with pytest.raises(TraceError, match=re.escape(f"{bad}: damaged episode file, obs has shape")):
+        Episode.load(bad)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"terminated": np.zeros(1), "truncated": np.zeros(1)},
+        {"recon_frames": np.zeros((1, 8, 8, 3), np.uint8)},
+        {"recon_frames": np.zeros((5, 8, 8, 3), np.uint8)},
+        {"dream_frames": np.zeros((0, 8, 8, 3), np.uint8)},
+    ],
+    ids=["flags in a list", "few reconstructions", "many reconstructions", "no dream frames"],
+)
+def test_episode_accepts_what_the_renderer_can_already_draw(run_dir, tmp_path, changed):
+    Episode.load(_changed_episode(run_dir, tmp_path / "good.npz", **changed))
+
+
 def test_episode_accepts_no_doors_and_observations_that_are_not_images(run_dir, tmp_path):
     good = _changed_episode(
         run_dir,
         tmp_path / "good.npz",
+        episode=5,  # not a dream, so nothing draws its observations
         meta_extra={"obs_layout": "native"},  # the writer's mark for observations stored as is
         obs=np.zeros((7, 147), np.float32),
         door_pos=np.zeros((0, 2), np.int16),

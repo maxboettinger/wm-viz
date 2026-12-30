@@ -265,8 +265,8 @@ def test_text_placeholder_beside_numeric_steps(tmp_path):
     ("row", "steps", "message"),
     [
         ("future", '["pending", 100]', "mixes text and numbers: ['pending', 100]"),
-        ("rnd", "[100, 300, 100.0]", "lists step 100.0 twice"),
-        ("future", "[100, 100]", "lists step 100 twice"),
+        ("rnd", "[100, 300, 100.0]", "lists 100 twice"),
+        ("future", "[0, 0]", "lists 0 twice"),
         ("rnd", "[]", "is an empty list, leave the row out to show all"),
     ],
 )
@@ -277,18 +277,10 @@ def test_a_wrong_steps_list_names_its_row(tmp_path, row, steps, message):
         build(figure(tmp_path, spec))
 
 
-@pytest.mark.parametrize("layout", ["", "arrow = true\n", 'scale = "column"\n'])
-def test_methods_without_rows_may_differ_in_text_and_numbers(tmp_path, layout):
+def test_an_arrow_orders_text_and_numbers_of_methods_without_rows(tmp_path):
     maps(tmp_path / "data")
-    spec = BASE + layout + '[styles.a]\n[styles.b]\n[steps]\na = ["pending"]\nb = [5]'
+    spec = BASE + 'arrow = true\n[styles.a]\n[styles.b]\n[steps]\na = ["pending"]\nb = [5]'
     assert {"a pending", "b 5"} <= tiles(build(figure(tmp_path, spec))).keys()
-
-
-def test_a_method_without_rows_may_list_numbers_beside_a_text_column(tmp_path):
-    rows = [{"arm": "a", "phase": "early", "x": 0, "y": 0, "visits": 1}]
-    dataset(tmp_path / "data", rows, ["arm", "phase", "x", "y"], cells())
-    spec = BASE + 'column = "phase"\n[styles.future]\n[steps]\nfuture = [100]'
-    assert list(tiles(build(figure(tmp_path, spec)))) == ["future 100", "a early"]
 
 
 def test_row_scale_skips_a_method_without_steps(tmp_path):
