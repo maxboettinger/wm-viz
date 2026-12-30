@@ -53,26 +53,24 @@ def new_axes(layout: Layout, cell_px: int = 32) -> tuple[Figure, Axes, float]:
     return fig, ax, scaled_cell_px
 
 
-def draw_title(fig: Figure, ax: Axes, lines: list[str], *, cell_px: float) -> None:
-    width = int(fig.bbox.width)
-    size = min(cell_px * 10 / 32, width / 12)
+def draw_title(fig: Figure, ax: Axes, lines: list[tuple[str, str]], *, cell_px: float) -> None:
+    width = fig.bbox.width
+    size = cell_px * 10 / 32
     font = FontProperties(size=size)
     renderer = RendererAgg(1, 1, fig.dpi)
-    wrapped = []
-    for line in lines:
-        current = ""
-        for word in line.split():
-            candidate = f"{current} {word}" if current else word
-            if (
-                current
-                and renderer.get_text_width_height_descent(candidate, font, False)[0] > width
-            ):
-                wrapped.append(current)
-                current = word
-            else:
-                current = candidate
-        wrapped.append(current)
-    ax.set_title("\n".join(wrapped), fontproperties=font)
+
+    def text_width(line: str) -> float:
+        return renderer.get_text_width_height_descent(line, font, False)[0]
+
+    title = []
+    for label, detail in lines:
+        combined = f"{label} {detail}"
+        if text_width(combined) <= width * 1.12:
+            title.append(combined)
+        else:
+            title.extend((label, detail))
+    font.set_size(size * min(1, width / max(map(text_width, title))))
+    ax.set_title("\n".join(title), fontproperties=font)
 
 
 def draw_layout(

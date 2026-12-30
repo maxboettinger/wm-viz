@@ -105,13 +105,17 @@ def save_png(
     trail = ep.agent_pos[start : end + 1]
     title = []
     if steps is not None:
-        title.append(f"Episode steps {start}:{end} ({end - start} actions)")
+        title.append((f"Episode steps {start}:{end}", f"({end - start} actions)"))
     if dwell:
         stops = dwell_counts(trail)
         draw_dwell(ax, stops, cell_px=scaled_cell_px)
         stop = longest_stop(stops)
-        description = "none" if stop is None else f"{stop[1]} actions at {stop[0]}"
-        title.append(f"Longest uninterrupted stop: {description}")
+        description = "none"
+        if stop is not None:
+            cell, actions = stop
+            unit = "action" if actions == 1 else "actions"
+            description = f"{actions} {unit} at {cell}"
+        title.append(("Longest uninterrupted stop:", description))
     draw_trail(ax, trail, lw=scaled_cell_px * 0.12)
     draw_agent(
         ax,
