@@ -16,10 +16,10 @@ from functools import cache
 from pathlib import Path
 
 import bpy
-import numpy as np
 from mathutils import Matrix
 
-from ..grid import COLOR_RGB, DIR_VEC
+from ..grid import COLOR_RGB
+from ..grid import front_cell as front_cell
 from ..trace.reader import Layout
 from .base import (
     Style,
@@ -48,11 +48,6 @@ ASSET_NAMES = ("Agent", "Key", "DoorPanel", "DoorFrame", "Wall", "Floor", "Goal"
 
 def cell_center(x: int, y: int, z: float = 0.0) -> tuple[float, float, float]:
     return (float(x) + 0.5, -(float(y) + 0.5), float(z))
-
-
-def front_cell(pos: np.ndarray | Sequence[int], d: int) -> tuple[int, int]:
-    dx, dy = DIR_VEC[int(d)]
-    return int(pos[0]) + dx, int(pos[1]) + dy
 
 
 def door_axis(layout: Layout, cell: tuple[int, int]) -> str:
