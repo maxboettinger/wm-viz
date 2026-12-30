@@ -30,7 +30,6 @@ HEADER = """{
 def failure(tmp_path, old, new):
     assert HEADER.count(old) == 1
     (tmp_path / "datapackage.json").write_text(HEADER.replace(old, new), encoding="utf-8")
-    (tmp_path / "metrics.csv").write_text("step\n1\n")
     with pytest.raises(DatasetError) as error:
         load(tmp_path)
     return str(error.value).removeprefix(str(tmp_path / "datapackage.json") + ":")
