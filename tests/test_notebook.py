@@ -18,11 +18,23 @@ def notebook(tmp_path, monkeypatch):
 
 
 def execute(notebook):
-    NotebookClient(notebook, timeout=600, resources={"metadata": {"path": str(EXAMPLES)}}).execute()
+    NotebookClient(
+        notebook,
+        timeout=600,
+        resources={"metadata": {"path": str(EXAMPLES)}},
+        # As on Windows: a child's output reaches a cell only if the cell prints it through Python.
+        extra_arguments=["--IPKernelApp.capture_fd_output=False"],
+    ).execute()
 
 
 def code_cells(notebook):
     return [cell for cell in notebook.cells if cell.cell_type == "code"]
+
+
+def printed(notebook, part):
+    """The text under the cells whose source holds `part`."""
+    cells = [cell for cell in code_cells(notebook) if part in cell.source]
+    return "".join(output.get("text", "") for cell in cells for output in cell.outputs)
 
 
 def test_every_cell_of_the_demo_runs(tmp_path, notebook):
@@ -33,6 +45,9 @@ def test_every_cell_of_the_demo_runs(tmp_path, notebook):
     rendered = {"still.png"} if importlib.util.find_spec("bpy") else set()
     previews = {"episode.png", "part.png", "stops.png"}
     assert written == {"panels.png", "arrow.png"} | previews | rendered
+    assert '"dataset": "curves"' in printed(notebook, '"check"')
+    assert "doorkey6x6/ep000009" in printed(notebook, '"list"')
+    assert "# wall  D door" in printed(notebook, '"show", ref, "--png"')
 
 
 def test_a_failing_wmviz_call_stops_the_notebook(notebook):
