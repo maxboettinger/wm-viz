@@ -655,20 +655,12 @@ def show(
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
     if dwell and png is None:
         _fail("--dwell requires --png", 2)
-    from .preview import StepBounds, ascii_map, resolve_steps, save_png
+    from .preview import ascii_map, parse_steps, resolve_steps, save_png
 
-    bounds: StepBounds | None = None
-    if steps is not None:
-        import re
-
-        match = re.fullmatch(r"([+-]?[0-9]+)?:([+-]?[0-9]+)?", steps)
-        if match is None:
-            _fail("--steps expects START:END with integer or empty bounds", 2)
-        start, end = match.groups()
-        try:
-            bounds = (None if start is None else int(start), None if end is None else int(end))
-        except ValueError:
-            _fail("--steps expects START:END with integer or empty bounds", 2)
+    try:
+        bounds = None if steps is None else parse_steps(steps)
+    except ValueError as e:
+        _fail(f"--steps: {e}", 2)
     if png is not None:
         from .figure import check_suffix
         from .options import FigureError
@@ -678,10 +670,7 @@ def show(
         except FigureError as e:
             _fail(f"--png: {e}", 2)
     idx, row, ep = _resolve(ref)
-    try:
-        first, last = resolve_steps(ep.length, bounds)
-    except ValueError as e:
-        _fail(f"--steps: {e}", 2)
+    first, last = resolve_steps(ep.length, bounds)
 
     map_text = ascii_map(ep, steps=bounds)
     if png is not None:

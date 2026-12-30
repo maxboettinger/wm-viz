@@ -19,7 +19,6 @@ import bpy
 from mathutils import Matrix
 
 from ..grid import COLOR_RGB
-from ..grid import front_cell as front_cell
 from ..trace.reader import Layout
 from .base import (
     Style,
@@ -65,7 +64,6 @@ class SceneObjects:
     keys: dict[tuple[int, int], bpy.types.Object] = field(default_factory=dict)
     goals: list[bpy.types.Object] = field(default_factory=list)
     agent: bpy.types.Object = None
-    carried: bpy.types.Object | None = None
     style: Style = field(default_factory=Style)
     collections: dict[str, bpy.types.Collection] = field(default_factory=dict)
 

@@ -44,6 +44,9 @@ CAMERAS = ("topdown", "follow", "fpv", "orbit", "iso")
 ENGINES = ("eevee", "cycles")
 DREAM_LAYOUTS = ("pip", "split")
 
+# Raise this revision when code changes the pixels produced by the Blender renderer.
+_RENDERER_REVISION = 1
+
 _FRAME_FILE = re.compile(r"f\d{5,}(\.tmp)?\.png")  # what `render_frames` writes
 
 
@@ -111,6 +114,7 @@ class RenderConfig:
         resume. The episode counts by content, so a copied trace still matches."""
         a = self.anim
         return {
+            "renderer_revision": _RENDERER_REVISION,
             "episode": hashlib.sha256(ep.path.read_bytes()).hexdigest(),
             "resolution": list(self.resolution),
             "engine": self.engine,

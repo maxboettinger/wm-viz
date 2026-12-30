@@ -115,8 +115,6 @@ def _animate_keys(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
             keyframe_hidden(key, f, hidden=True)
             if move.home not in copies:
                 carried = copies[move.home] = _make_carried(sc, move.home)
-                if sc.carried is None:
-                    sc.carried = carried
                 keyframe_hidden(carried, step_frame(0, cfg), hidden=True)
             carried = copies[move.home]
             keyframe_hidden(carried, f - 1, hidden=True)

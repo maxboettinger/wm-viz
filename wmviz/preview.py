@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -13,12 +14,31 @@ from .trace.reader import Episode
 StepBounds = tuple[int | None, int | None]
 
 
-def resolve_steps(length: int, steps: StepBounds | None) -> tuple[int, int]:
-    if steps is None:
-        return 0, length
+def _check_step_order(steps: StepBounds) -> None:
     start, end = steps
     if start is not None and end is not None and start > end:
         raise ValueError("START must be less than or equal to END")
+
+
+def parse_steps(value: str) -> StepBounds:
+    message = "expects START:END with integer or empty bounds"
+    match = re.fullmatch(r"([+-]?[0-9]+)?:([+-]?[0-9]+)?", value)
+    if match is None:
+        raise ValueError(message)
+    start, end = match.groups()
+    try:
+        steps = (None if start is None else int(start), None if end is None else int(end))
+    except ValueError as e:
+        raise ValueError(message) from e
+    _check_step_order(steps)
+    return steps
+
+
+def resolve_steps(length: int, steps: StepBounds | None) -> tuple[int, int]:
+    if steps is None:
+        return 0, length
+    _check_step_order(steps)
+    start, end = steps
     return (
         0 if start is None else min(max(start, 0), length),
         length if end is None else min(max(end, 0), length),
