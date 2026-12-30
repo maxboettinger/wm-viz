@@ -361,9 +361,11 @@ matplotlib `Figure`. Then add it to `KINDS` in `wmviz/kinds/__init__.py`.
 agent stood on it: digits for 1–9, `*` for ten or more. `S` and `E` mark
 where the episode started and ended, `D`/`K`/`G` are doors, keys and the
 goal, `#` walls, `.` is unvisited floor. The PNG preview (`--png`) draws
-the same layout with the trajectory as a line coloured by time (dark
-start, yellow end), a white circle at the start and a black square at the
-end.
+the path in time order, from dark early actions to yellow late actions.
+A white circle marks the start when it differs from the end. A dark
+triangle points along the final heading. Doors are outlined when open
+and filled when closed. Doors and keys show their final state, and a
+badge beside the triangle shows what the agent carries.
 
 The header line above the map is the index row for that episode: phase,
 actor, reset seed, global step range, length, return, success, cells and
