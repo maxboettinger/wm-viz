@@ -192,3 +192,76 @@ def test_step_labels_tell_steps_apart():
     ]
     close = {"a": [1000000, 1004000]}
     assert [_short(step, close) for step in close["a"]] == ["1M", "1.004M"]
+
+
+def test_column_scales_pool_only_selected_cells_and_keep_gaps(tmp_path):
+    rows = [
+        r | {"visits": -20 if r["arm"] == "rnd" and r["step"] == 100 else r["visits"]}
+        for r in map_rows()
+    ]
+    dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed"], cells())
+    spec = BASE + 'scale = "column"\narrow = true\nmaze = true\n[styles."100"]\n'
+    spec += '[[columns]]\nvalue = 100.0\nlabel = "Start"\n'
+    fig = build(figure(tmp_path, spec))
+    shown = tiles(fig)
+    first, second = shown["none 100"], shown["rnd 100"]
+    assert first.images[0].norm is second.images[0].norm
+    assert first.images[0].get_clim() == (-20, 3.5)
+    assert first.get_position().x0 == second.get_position().x0
+    assert shown["none 200"].get_position().x1 < shown["rnd 300"].get_position().x0
+    assert len(shown) == 7
+    filtered = build(figure(tmp_path, spec + "[steps]\nrnd = [300]"))
+    assert tiles(filtered)["none 100"].images[0].get_clim() == (0, 3.5)
+
+
+def test_blank_column_has_no_bar_and_new_labels_fit(tmp_path):
+    rows = [r | {"visits": 0.0 if r["step"] == 200 else r["visits"]} for r in map_rows()]
+    dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed"], cells())
+    spec = (
+        BASE
+        + """
+scale = "column"
+arrow = true
+maze = true
+[[notes]]
+row = "rnd"
+step = 300
+text = "A note below the last map that takes two lines"
+[[columns]]
+value = 100
+label = "The first measurement after training"
+bar = "Number of visits in each cell before the first update"
+[[columns]]
+value = 200
+bar = "Blank"
+"""
+    )
+    fig = build(figure(tmp_path, spec))
+    fig.draw_without_rendering()
+    bars = [a for a in fig.axes if a.get_xlabel()]
+    assert len(bars) == 2 and "Blank" not in [a.get_xlabel() for a in bars]
+    assert bars[0].get_xlim() == (0, 3.5) and bars[1].get_xlim() == (0, 10.5)
+    texts = [t for a in fig.axes for t in a.texts]
+    texts += [t for a in bars for t in [a.xaxis.label, *a.get_xticklabels()]]
+    boxes = [t.get_window_extent() for t in texts]
+    for i, box in enumerate(boxes):
+        assert not any(box.overlaps(other) for other in boxes[:i])
+    assert bars[0].get_position().y1 < tiles(fig)["rnd 300"].get_position().y0
+
+
+def test_text_placeholder_beside_numeric_steps(tmp_path):
+    maps(tmp_path / "data")
+    spec = BASE + '[styles.future]\n[steps]\nfuture = ["pending"]'
+    shown = tiles(build(figure(tmp_path, spec)))
+    assert list(shown) == ["future pending", "none 100", "none 200", "rnd 100", "rnd 300"]
+    assert values(shown["future pending"]).mask.all()
+    assert shown["rnd 300"].images[0].get_clim() == (0, 10.5)
+
+
+def test_row_scale_skips_a_method_without_steps(tmp_path):
+    rows = [{"arm": "a", "step": None, "x": 1, "y": 1, "visits": None}]
+    dataset(tmp_path / "data", rows, ["arm", "x", "y"], cells())
+    spec = BASE + 'scale = "row"\n[styles.future]\n[steps]\nfuture = [100]'
+    fig = build(figure(tmp_path, spec))
+    assert list(tiles(fig)) == ["future 100"]
+    assert [a.get_label() for a in fig.axes] == ["future label", "future 100", "a label"]

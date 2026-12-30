@@ -56,6 +56,8 @@ All new options are optional. A figure file that works today gives the same pixe
   with `value` (a value of the `panel` column) and, if `y` lists several columns, with `metric`. `metric` alone
   selects all panels of that metric, and an entry with both wins over it.
 - Panels appear in the order of `[[panels]]`, then in the order of the data. An entry may hold only its selector.
+  With several metrics the values of the `panel` column have one order for the whole figure, by first mention, and
+  the metrics keep the order of `y`. So each row is a metric and each column one panel value (Max's ruling).
   This has to be decided now, because a meaning added later would change existing images.
 - Not `[axes."name"]` as the issues propose. That form cannot tell two metrics of one panel apart, a number
   from text, or a panel that is called `xlabel` from the option.

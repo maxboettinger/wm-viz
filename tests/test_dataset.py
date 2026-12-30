@@ -5,7 +5,7 @@ import json
 import pytest
 
 from dataset_files import cells, curves, dataset, map_rows, maps, quoted
-from wmviz.dataset import DatasetError, load, stack
+from wmviz.dataset import DatasetError, Row, load, stack
 
 
 def test_reduce_gives_mean_and_band_over_seeds(tmp_path):
@@ -128,3 +128,24 @@ def test_a_row_without_a_maze_is_an_error(tmp_path):
     )
     with pytest.raises(DatasetError, match=r"metrics.csv:6: .*layout old"):
         load(folder)
+
+
+def test_values_checks_names_before_reading_rows_and_streams_results(tmp_path):
+    from dataclasses import replace
+
+    class CountedRows(list[Row]):
+        reads = 0
+
+        def __iter__(self):
+            for row in super().__iter__():
+                self.reads += 1
+                yield row
+
+    original = load(curves(tmp_path / "data"))
+    rows = CountedRows(original.rows)
+    table = replace(original, rows=rows)
+    with pytest.raises(DatasetError, match="unknown"):
+        next(table.values(("arm", "step"), "unknown"))
+    assert rows.reads == 0
+    assert next(table.values(("arm", "step"), "return")) == (("none", 0), rows[0])
+    assert rows.reads == 1
