@@ -121,3 +121,13 @@ def test_a_failed_video_keeps_the_earlier_one(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="2 of 3 frames"):
         write_mp4(iter([_img(16, 16, 1)] * 3), out, fps=1)
     assert out.read_bytes() == before and list(tmp_path.iterdir()) == [out]
+
+
+def test_a_video_leaves_every_other_file_beside_it_alone(tmp_path):
+    other = write_mp4(iter([_img(16, 16, 9)] * 3), tmp_path / "demo.tmp.mp4", fps=1)
+    before = other.read_bytes()
+    out = write_mp4(iter([_img(16, 16, 1)] * 2), tmp_path / "demo.mp4", fps=1)
+    assert other.read_bytes() == before
+    with pytest.raises(RuntimeError):
+        write_mp4(iter([]), out, fps=1)
+    assert other.read_bytes() == before and sorted(tmp_path.iterdir()) == [out, other]

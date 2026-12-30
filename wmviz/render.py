@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
 import imageio.v2 as iio
@@ -234,13 +235,15 @@ def compose_frame(
 
 
 def write_mp4(frames: Iterable[np.ndarray], path: Path, fps: int) -> Path:
-    """Encode `frames` and move the video to `path` once it is complete. ffmpeg reports most
-    failures only on stderr, so the written file is checked: it must hold every frame."""
+    """Encode `frames` and move the video to `path` once it is complete, so an earlier video stays
+    on a failure. ffmpeg reports most failures only on stderr, so the written file is checked: it
+    must hold every frame."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.stem}.tmp{path.suffix}")  # an earlier video stays on a failure
-    n = 0
-    try:
+    # its own folder: no clash with a file of the user, and the video gets the usual permissions
+    with TemporaryDirectory(prefix=f".{path.stem}.", dir=path.parent) as folder:
+        tmp = Path(folder) / path.name
+        n = 0
         w = iio.get_writer(str(tmp), fps=fps, codec="libx264", quality=8, macro_block_size=None)
         try:
             for fr in frames:
@@ -257,8 +260,6 @@ def write_mp4(frames: Iterable[np.ndarray], path: Path, fps: int) -> Path:
         if written != n:
             raise RuntimeError(f"ffmpeg wrote {written} of {n} frames for {path}")
         os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
     return path
 
 
