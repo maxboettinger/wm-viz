@@ -1,8 +1,10 @@
 import re
 
+import pytest
 from typer.testing import CliRunner
 
 import wmviz.cli
+import wmviz.render
 from wmviz.cli import app
 
 runner = CliRunner()
@@ -205,6 +207,19 @@ def test_render_option_validation_exits_2(logs_dir, tmp_path, monkeypatch):
         r = _inv(logs_dir, "render", ref, "--res", bad, "--save-blend", blend, "--no-render")
         assert r.exit_code == 2 and "--res" in r.stdout, bad
     assert not (tmp_path / "x.blend").exists()
+
+
+@pytest.mark.parametrize("error", [ValueError, RuntimeError, OSError])
+def test_a_failed_render_exits_1(logs_dir, tmp_path, monkeypatch, error):
+    """Exit 2 is for a wrong option. ffmpeg, bpy and a full disk are not one."""
+
+    def fail(ep, row, cfg):
+        raise error("no video")
+
+    monkeypatch.setattr(wmviz.cli, "_need_bpy", lambda: None)
+    monkeypatch.setattr(wmviz.render, "render_episode", fail)
+    r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0/ep000001", "--out", str(tmp_path / "x.mp4"))
+    assert r.exit_code == 1 and "no video" in r.stdout
 
 
 def test_render_reports_missing_bpy_or_runs(logs_dir, tmp_path, monkeypatch):

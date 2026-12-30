@@ -35,8 +35,10 @@ if TYPE_CHECKING:
 PREVIEW_RES = (960, 540)
 PREVIEW_FPS_PER_STEP = 3
 
-# The names in `cameras.PRESETS`, which cannot be imported without bpy.
+# The names in `cameras.PRESETS` and `scene.base.ENGINES`, which cannot be imported without bpy.
 CAMERAS = ("topdown", "follow", "fpv", "orbit", "iso")
+ENGINES = ("eevee", "cycles")
+DREAM_LAYOUTS = ("pip", "split")
 
 _FRAME_FILE = re.compile(r"f\d{5,}(\.tmp)?\.png")  # what `render_frames` writes
 
@@ -63,6 +65,20 @@ class RenderConfig:
 
     def __post_init__(self) -> None:
         """A value that cannot work raises ValueError here, before a scene is built for it."""
+        for name in ("frames_per_step", "fps", "samples"):
+            value = getattr(self, name)
+            if value < 1:
+                raise ValueError(f"{name} must be at least 1, got {value}")
+        for name, value, known in (
+            ("engine", self.engine, ENGINES),
+            ("dream_layout", self.dream_layout, DREAM_LAYOUTS),
+        ):
+            if value not in known:
+                raise ValueError(f"{name} must be one of {', '.join(known)}, got {value!r}")
+        for c in self.cameras:
+            if c not in CAMERAS:
+                got = ",".join(self.cameras)
+                raise ValueError(f"camera must be one of {', '.join(CAMERAS)}, got {c!r} in {got}")
         if self.assets is not None and not Path(self.assets).is_file():
             raise ValueError(f"assets: no such file: {self.assets}")
 

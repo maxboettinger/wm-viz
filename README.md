@@ -182,6 +182,10 @@ target — exactly one):
 | `--no-render` | stop after `--save-blend` (needs it) — the GUI path |
 | `--assets PATH` | asset library `.blend`; see [Asset library](#asset-library) |
 
+`--samples`, `--fps` and `--frames-per-step` must be at least 1. `render`
+exits with 2 for a wrong option or a missing `--assets` file, before it
+builds the scene, and with 1 for a failed render or an empty video.
+
 ### Render cost
 
 Measured on Apple Silicon (Metal):
@@ -213,9 +217,9 @@ own `.blend` file, looked up by name: `Agent`, `Key`, `DoorPanel`,
 `DoorFrame`, `Wall`, `Floor`, `Goal`. Any name not found in the library
 falls back to the procedural version, so a partial library (e.g. just a
 nicer `Agent`) works fine. Objects used more than once are copies that
-share one mesh. A missing file exits with 2. Library objects are relinked into the scene's
-per-type collections (`Floor`, `Walls`, `Doors`, `Items`, `Agent`) like
-everything else.
+share one mesh. Library objects are relinked into the scene's per-type
+collections (`Floor`, `Walls`, `Doors`, `Items`, `Agent`) like everything
+else.
 
 One gotcha: a library `DoorPanel` must have its mesh origin at the hinge
 edge and extend along local **+X** — the scene builder sets its `location`
