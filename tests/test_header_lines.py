@@ -78,7 +78,7 @@ def test_the_line_is_that_of_the_entry_and_of_no_look_alike(tmp_path, old, new, 
 @pytest.mark.parametrize(
     "text, message",
     [
-        ('{\n "format_version": 1,\n}', "2: "),
+        ('{\n "format_version": 1\n "name": "a"\n}', "3: "),
         ("\n\n[1]", "1: expected an object"),
     ],
 )
