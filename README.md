@@ -421,7 +421,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # git blame skips the f
 ```
 
 `scripts/ci.sh` runs `ruff check`, `ruff format --check`, `ty check` and
-`pytest` with the locked packages. GitHub Actions runs it on every push and
+`pytest` with the locked packages, in a fresh environment. GitHub Actions runs it on every push and
 pull request: on Python 3.12 without Blender and on Python 3.13 with it. The
 run with Blender fails on a missing `bpy` and on a skipped test.
 

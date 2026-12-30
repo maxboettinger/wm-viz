@@ -18,7 +18,9 @@ case "${1:-}" in
         ;;
 esac
 
-run() { uv run --locked ${extra[@]+"${extra[@]}"} "$@"; }
+# --isolated: a fresh environment with what this run asks for. The project's .venv may hold bpy from
+# an earlier sync, and it stays as it is.
+run() { uv run --isolated --locked ${extra[@]+"${extra[@]}"} "$@"; }
 run ruff check .
 run ruff format --check .
 run ty check
