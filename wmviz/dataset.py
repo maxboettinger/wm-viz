@@ -72,10 +72,14 @@ class Table:
     rows: list[Row]
     mazes: list[Cells]  # all mazes of the datasets, also those without rows
 
-    def distinct(self, name: str) -> list[Any]:
-        """The values of a column in order of appearance, without missing ones."""
+    def column(self, name: str) -> Column:
         if name not in self.columns:
             raise DatasetError(f"no column {name!r}, the data has {', '.join(self.columns)}")
+        return self.columns[name]
+
+    def distinct(self, name: str) -> list[Any]:
+        """The values of a column in order of appearance, without missing ones."""
+        self.column(name)
         return list(dict.fromkeys(row[name] for row in self.rows if row.get(name) is not None))
 
     def where(self, conditions: dict[str, Any]) -> Table:
@@ -104,9 +108,9 @@ class Table:
 
     def values(self, by: tuple[str, ...], value: str) -> Iterator[tuple[tuple[Any, ...], Row]]:
         """Every row that has a `value`, with its position: the entries of the columns `by`."""
-        for name in (*by, value):
-            self.distinct(name)  # names an unknown column
-        if self.columns[value].type == "string":
+        for name in by:
+            self.column(name)
+        if self.column(value).type == "string":
             raise DatasetError(f"{value} is text, a figure needs a number column")
         for row in self.rows:
             if row.get(value) is None:

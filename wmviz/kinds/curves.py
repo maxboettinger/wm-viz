@@ -100,8 +100,8 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     stride = math.ceil(len(parts) / columns) * columns if len(parts) > 1 else 1
     rows = math.ceil((stride * (len(metrics) - 1) + len(parts)) / columns)
     looks = style.looks(table.distinct(options.line))
-    table.distinct(options.x)
-    if table.columns[options.x].type == "string":
+    x_column = table.column(options.x)
+    if x_column.type == "string":
         raise DatasetError(f"{options.x} is text, the horizontal axis needs a number column")
     figure = Figure(layout=(engine := ConstrainedLayoutEngine()))
     local = options.legend == "panel"
@@ -146,7 +146,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             axis.set_ylim(-0.04, 1.04)
         ylabel = column.label if settings.ylabel is None else settings.ylabel
         axis.set_ylabel(wrap(ylabel, PANEL[1] - 0.5, 10))
-        xlabel = table.columns[options.x].label if settings.xlabel is None else settings.xlabel
+        xlabel = x_column.label if settings.xlabel is None else settings.xlabel
         clipped |= _panel(
             axis, series, quoted.get(part, []), looks, options.seeds, xlabel, settings, key
         )
