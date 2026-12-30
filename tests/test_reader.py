@@ -113,7 +113,7 @@ def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
     with pytest.raises(TraceError, match=re.escape(str(bad))):
         Episode.load(bad)
     bad.write_bytes(b"not a zip file")
-    with pytest.raises(TraceError, match=re.escape(str(bad))):
+    with pytest.raises(TraceError, match=re.escape(f"{bad}: damaged episode file, not a complete")):
         read_meta(bad)
     with pytest.raises(FileNotFoundError):
         Episode.load(tmp_path / "missing.npz")

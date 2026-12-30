@@ -256,21 +256,22 @@ def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
     TraceError that names the file. A missing file raises FileNotFoundError."""
     import numpy as np
 
-    with open(path, "rb") as fh:
-        complete = zipfile.is_zipfile(fh)
-    if not complete:
-        raise TraceError(f"{path}: damaged episode file, not a complete .npz archive")
-    try:
-        with np.load(path) as z:
-            meta = json.loads(str(z["meta"]))
-            if not isinstance(meta, dict):
-                raise TraceError(f"{path}: damaged episode file, meta is not a JSON object")
-            json.dumps(meta, ensure_ascii=False).encode()  # a lone surrogate cannot be printed
-            yield z, meta
-    except TraceError:
-        raise
-    except Exception as e:  # zipfile, zlib, numpy and json fail on damaged bytes in many ways
-        raise TraceError(f"{path}: damaged episode file ({type(e).__name__}: {e})") from e
+    with open(path, "rb") as fh:  # outside the try: a missing file stays a FileNotFoundError
+        try:
+            with np.load(fh) as z:
+                meta = json.loads(str(z["meta"]))
+                if not isinstance(meta, dict):
+                    raise TraceError(f"{path}: damaged episode file, meta is not a JSON object")
+                json.dumps(meta, ensure_ascii=False).encode()  # a lone surrogate cannot be printed
+                yield z, meta
+        except TraceError:
+            raise
+        except Exception as e:  # zipfile, zlib, numpy and json fail on damaged bytes in many ways
+            # numpy says of a file without the zip signature that it holds pickled data
+            reason = f"({type(e).__name__}: {e})"
+            if not zipfile.is_zipfile(fh):
+                reason = "not a complete .npz archive"
+            raise TraceError(f"{path}: damaged episode file, {reason}") from e
 
 
 def read_meta(path: Path | str) -> dict[str, Any]:
