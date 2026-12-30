@@ -249,9 +249,19 @@ bar = "Blank"
     assert bars[0].get_position().y1 < tiles(fig)["rnd 300"].get_position().y0
 
 
-def test_nonfinite_column_value_is_a_figure_error(tmp_path):
-    from wmviz.options import FigureError
-
+def test_text_placeholder_beside_numeric_steps(tmp_path):
     maps(tmp_path / "data")
-    with pytest.raises(FigureError):
-        build(figure(tmp_path, BASE + "[[columns]]\nvalue = inf"))
+    spec = BASE + '[styles.future]\n[steps]\nfuture = ["pending"]'
+    shown = tiles(build(figure(tmp_path, spec)))
+    assert list(shown) == ["future pending", "none 100", "none 200", "rnd 100", "rnd 300"]
+    assert values(shown["future pending"]).mask.all()
+    assert shown["rnd 300"].images[0].get_clim() == (0, 10.5)
+
+
+def test_row_scale_skips_a_method_without_steps(tmp_path):
+    rows = [{"arm": "a", "step": None, "x": 1, "y": 1, "visits": None}]
+    dataset(tmp_path / "data", rows, ["arm", "x", "y"], cells())
+    spec = BASE + 'scale = "row"\n[styles.future]\n[steps]\nfuture = [100]'
+    fig = build(figure(tmp_path, spec))
+    assert list(tiles(fig)) == ["future 100"]
+    assert [a.get_label() for a in fig.axes] == ["future label", "future 100", "a label"]

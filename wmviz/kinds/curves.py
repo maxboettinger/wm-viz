@@ -66,17 +66,15 @@ type Key = tuple[str, Any]
 
 
 def _panels(options: Options, metrics: list[str], parts: list[Any]) -> list[tuple[Key, Settings]]:
-    """First match sets position. Exact settings override metric settings in either order."""
+    """Every metric uses the same value order. Exact settings override metric defaults."""
     overrides: dict[Key, dict[str, Any]] = {}
-    order: dict[Key, int] = {}
+    rank: dict[Any, int] = {}
     for panel in options.panels:
         metric, value = panel.metric, panel.value
         if metric is None and len(metrics) == 1 and value is not None:
             metric = metrics[0]
         if metric is None or metric not in metrics or (value is not None and not options.panel):
             raise base.FigureError(f"panels: select a metric in {metrics}, value needs panel")
-        if isinstance(value, float) and not math.isfinite(value):
-            raise base.FigureError("panels.value must be finite")
         if (metric, value) in overrides:
             raise base.FigureError(f"panels: repeated target {(metric, value)}")
         if value is not None and value not in parts:
@@ -84,10 +82,11 @@ def _panels(options: Options, metrics: list[str], parts: list[Any]) -> list[tupl
         overrides[metric, value] = {
             k: v for k, v in vars(panel).items() if k in vars(options.axes) and v is not None
         }
-        for part in parts if value is None else [value]:
-            order.setdefault((metric, part), len(order))
+        if value is not None:
+            rank.setdefault(value, len(rank))
+    order = sorted(parts, key=lambda part: rank.get(part, len(rank)))
     result = []
-    for key in sorted(product(metrics, parts), key=lambda k: order.get(k, len(order))):
+    for key in product(metrics, order):
         defaults = vars(options.axes) | overrides.get((key[0], None), {})
         result.append((key, Settings(**(defaults | overrides.get(key, {})))))
     return result
@@ -255,10 +254,8 @@ def _panel(
     if not logx:
         axis.ticklabel_format(axis="x", scilimits=(-4, 5))
     steps = {x for points in measured.values() for x, _ in points} | {x for _, x, _ in quoted}
-    if measured and len(steps) == 1:
-        # One step: no line to draw, so the methods stand side by side.
-        if logx or settings.xlim:
-            raise DatasetError(f"{key}: a single step uses method slots, remove log x or xlim")
+    if measured and len(steps) == 1 and not logx and not settings.xlim:
+        # Use method slots only when the figure leaves the x coordinates unrestricted.
         label = f"{label}: {steps.pop():,.10g}" if label else ""
         axis.set(xlim=(-0.6, len(looks) - 0.4), xticks=[], xlabel=label)
         slots = {name: float(slot) for slot, name in enumerate(looks)}

@@ -236,15 +236,51 @@ def test_fraction_limits_and_clearing_inherited_fields(tmp_path):
 
 
 def test_single_step_label_and_slots(tmp_path):
-    from wmviz.dataset import DatasetError
-
     dataset(tmp_path / "data", curve_rows(steps=(200,)), ["arm", "step", "seed"])
     spec = BASE + '[axes]\nyscale = "log"\n'
     assert build(figure(tmp_path, spec + 'xlabel = "Time"')).axes[0].get_xlabel() == "Time: 200"
     assert build(figure(tmp_path, spec + 'xlabel = ""')).axes[0].get_xlabel() == ""
-    for entry in ('xscale = "log"', "xlim = [100, 300]"):
-        with pytest.raises(DatasetError, match="step"):
-            build(figure(tmp_path, spec + entry))
+
+
+@pytest.mark.parametrize("entry", ['xscale = "log"', "xlim = [100, 300]"])
+def test_single_step_with_numeric_axis_keeps_the_measured_x(tmp_path, entry):
+    rows = curve_rows(methods=["a"], steps=(200,))
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    (axis,) = build(figure(tmp_path, BASE + "[axes]\n" + entry)).axes
+    assert list(lines(axis, "a").get_xdata()) == [200]
+    assert axis.get_xlabel() == "Environment steps"
+    if entry.startswith("xscale"):
+        assert axis.get_xscale() == "log"
+        assert 0 < axis.get_xlim()[0] < 200 < axis.get_xlim()[1]
+    else:
+        assert axis.get_xscale() == "linear"
+        assert axis.get_xlim() == (100, 300)
+
+
+def test_panel_order_is_shared_and_metrics_keep_y_order(tmp_path):
+    rows = [r | {"env": name, "coverage": 0.3} for name in "ABCD" for r in curve_rows()]
+    dataset(tmp_path / "data", rows, ["env", "arm", "step", "seed"])
+    spec = (
+        BASE.replace('"return"', '["return", "coverage"]')
+        + """
+panel = "env"
+[[panels]]
+metric = "coverage"
+ylabel = "Area"
+[[panels]]
+metric = "coverage"
+value = "D"
+[[panels]]
+metric = "return"
+value = "B"
+[[panels]]
+metric = "return"
+value = "D"
+"""
+    )
+    axes = build(figure(tmp_path, spec)).axes
+    assert [a.get_ylabel() for a in axes] == ["Average return"] * 4 + ["Area"] * 4
+    assert [a.get_title() for a in axes] == list("DBAC") * 2
 
 
 def test_only_drawn_seeds_must_be_positive(tmp_path):
@@ -325,11 +361,3 @@ def test_log_band_reaches_the_floor_only_at_the_low_step(tmp_path, limits):
     floor = axis.get_ylim()[0]
     assert min(edge[:, 1]) == floor > 0
     assert set(edge[edge[:, 1] == floor, 0]) == {1}
-
-
-def test_nonfinite_panel_value_is_a_figure_error(tmp_path):
-    from wmviz.options import FigureError
-
-    curves(tmp_path / "data")
-    with pytest.raises(FigureError):
-        build(figure(tmp_path, BASE + 'panel = "arm"\n[[panels]]\nvalue = nan'))

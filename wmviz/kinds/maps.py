@@ -89,13 +89,13 @@ def _columns(
         raise base.FigureError('bar_labels needs scale = "row"')
     if unknown := row_labels.keys() - steps.keys():
         raise DatasetError(f"bar_labels: unknown methods {sorted(unknown)}")
+    if not (options.columns or horizontal or options.arrow):
+        return {}, {}, {}
     shown = {s for row in steps.values() for s in row}
     headings, labels = {}, {}
     for entry in options.columns:
         if entry.bar is not None and not horizontal:
             raise base.FigureError('columns.bar needs scale = "column"')
-        if isinstance(entry.value, float) and not np.isfinite(entry.value):
-            raise base.FigureError("columns.value must be finite")
         if entry.value in headings:
             raise base.FigureError(f"columns: repeated value {entry.value!r}")
         if entry.value not in shown:
@@ -103,7 +103,9 @@ def _columns(
         headings[entry.value] = entry.label
         if entry.bar is not None:
             labels[entry.value] = entry.bar
-    order = dict.fromkeys([*headings, *sorted(shown)])
+    # Empty style rows may supply text placeholders alongside numeric steps.
+    remaining = sorted(shown - headings.keys(), key=lambda s: (isinstance(s, str), s))
+    order = [*headings, *remaining]
     return {s: i for i, s in enumerate(order)}, headings, labels
 
 
@@ -232,7 +234,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     else:
         bars = [(None, 0.0, min(total, 2.6))]
     for key, pos, length in bars:
-        if (norm := norms[key]) is None:
+        if (norm := norms.get(key)) is None:
             continue
         colour = ScalarMappable(norm, colours)
         if horizontal:

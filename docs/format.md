@@ -128,11 +128,13 @@ Put defaults in `[axes]`. Each `[[panels]]` entry can replace any of these setti
 
 Select a panel with `value`, a value of the `panel` column after `where` filters the rows. If `y` lists several metrics, also give the column name in `metric`. A `metric` alone selects every panel of that metric. A setting for one exact panel wins over a metric setting, in either order. Each selector can occur once.
 
-The first entry that selects a panel sets its position. An entry with just the selector is enough. Unlisted panels follow in the order of `y`, then in the order the values appear in the data. A quoted point carries its own label and adds no entry to a panel legend.
+Metrics always appear in the order of `y`. Every metric uses the same panel order. Values appear in the order of their first mention in any `[[panels]]` entry, then in the order they appear in the data. A selector alone is enough to place a value. Entries with only `metric` leave the order unchanged.
+
+A quoted point carries its own label and adds no entry to a panel legend.
 
 Automatic limits include reference lines. A linear y axis with unit `fraction` keeps its default range of −0.04 to 1.04 unless you set `ylim`. A log axis needs positive limits and reference values. A nonpositive coordinate, mean, visible seed or quoted number on that axis stops the drawing with exit 1, even outside the limits. Filter out such rows or export positive data before drawing. A band can reach zero even with positive measurements. The band then extends to the bottom of the plot and `draw` prints one note on stderr.
 
-With measurements at a single step and no other x values, methods sit side by side. Small dots show seeds, the large mark shows the mean and the vertical line shows the band. The x label includes the step. This layout requires a linear x axis without `xlim`.
+With measurements at a single step and no other x values, a linear x axis without `xlim` puts methods side by side and includes the step in the x label. With log x or explicit x limits, the marks stay at the measured x value. Small dots show seeds, the large mark shows the mean and the vertical line shows the band.
 
 ### Map columns and bars
 
