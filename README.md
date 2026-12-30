@@ -13,8 +13,11 @@ terminal, as a PNG, or as a rendered Blender animation.
 
 ![A DoorKey-6x6 training episode, top-down, with the exploration trail (coloured by time) and the visit heatmap](docs/doorkey6x6-ep4.png)
 
-*`wmviz render doorkey6x6/ep000004 --preview --trail --heatmap --hud --still 327`
-— rendered against `tests/fixtures`, 960×540, no camera tricks.*
+The command that renders it from `tests/fixtures`, at 960×540:
+
+```bash
+wmviz --logs tests/fixtures render doorkey6x6/ep000004 --preview --trail --heatmap --hud --still 327 --out docs/doorkey6x6-ep4.png
+```
 
 `wmviz render` produces Blender animations and stills. It is the only
 command that needs Blender's `bpy` package.
@@ -105,6 +108,13 @@ wmviz render doorkey6x6 --first-success --camera follow,topdown --still 120 --ou
 
 The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 
+[examples/demo.ipynb](examples/demo.ipynb) runs `check`, `draw`, `list`, `pick`,
+`show` and `render` in a notebook:
+
+```bash
+uv run --extra blender --with jupyterlab jupyter lab examples/demo.ipynb
+```
+
 ## Command reference
 
 | Command | What it does |
@@ -124,7 +134,7 @@ plus the filters and one selector below. `<run>/123` is accepted too.
 
 | Option | Keeps episodes that… |
 |---|---|
-| `--phase P` | belong to phase `P`: `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
+| `--phase P` | belong to phase `P`: `train`, `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
 | `--actor A` | were played by actor `A`: `task`, `explorer`, `random` |
 | `--after-step N` / `--before-step N` | started at or after / started at or before global env step `N` |
 | `--success` / `--no-success` | reached the goal / did not |
@@ -349,7 +359,25 @@ what the figure needs, and with 2 if the command line or the figure file is
 wrong.
 
 [docs/format.md](docs/format.md) describes both file formats and every option,
-with a complete example of each kind.
+with a complete example of each kind and an image for each layout.
+
+[examples/](examples) holds synthetic datasets and figure files. Run these
+from the repository root. Four panels with their own axes and legends
+([examples/panels.toml](examples/panels.toml)):
+
+```bash
+wmviz draw examples/panels.toml --out docs/images/panels.png
+```
+
+![Four panels for return, coverage, success rate and error ratio, each with its own axes, label and legend](docs/images/panels.png)
+
+Visit maps along a time arrow ([examples/arrow.toml](examples/arrow.toml)):
+
+```bash
+wmviz draw examples/arrow.toml --out docs/images/arrow.png
+```
+
+![Visit maps of RND and NovelD above and below a time arrow from 100K to 300K steps, with the maze on the left](docs/images/arrow.png)
 
 To add a kind of figure, write `wmviz/kinds/<name>.py` with a dataclass
 `Options` and a function `draw(table, options, style)` that returns a
@@ -453,6 +481,8 @@ wmviz/cameras.py          topdown/follow/fpv/orbit/iso presets (bpy)
 wmviz/overlays.py         trail, heatmap overlays (bpy)
 wmviz/render.py           RenderConfig, frame rendering, resume, mp4 (bpy at call time)
 wmviz/cli.py              the wmviz command (runs, list, pick, show, render, check, draw)
+examples/                 synthetic datasets, figure files and demo.ipynb
+docs/format.md            dataset and figure file formats
 scripts/ci.sh             every check, as CI runs it
 scripts/trim_trace.py     trims a full wm trace down to a small fixture
 tests/                    unit tests + contract tests against real wm traces
@@ -472,7 +502,6 @@ uv sync --extra blender            # the dev group with pytest, ruff and ty come
 scripts/ci.sh blender              # every check, the Blender tests included (Python 3.13)
 scripts/ci.sh                      # every check without Blender
 uv run ruff format .               # fixes the format
-git config blame.ignoreRevsFile .git-blame-ignore-revs   # git blame skips the formatting
 ```
 
 `scripts/ci.sh` runs `ruff check`, `ruff format --check`, `ty check` and
@@ -488,6 +517,19 @@ so a format drift in `wm` shows up here. To refresh the fixtures after a
 Tests that need `bpy` (scene building, rendering) are marked `slow` and
 skip automatically when `bpy` isn't importable. While you work on something
 else, `uv run pytest -q -m "not slow"` leaves them out.
+
+The figures in `docs/images/` are the output of the commands beside them, then
+reduced to 256 colours to keep the files small. A test runs every command. After
+you redraw one, run:
+
+```bash
+uv run python -c '
+from pathlib import Path
+from PIL import Image
+for p in Path("docs/images").glob("*.png"):
+    Image.open(p).convert("RGB").quantize(256, dither=Image.Dither.NONE).save(p, optimize=True)
+'
+```
 
 Note that `MiniGrid-MultiRoom-N4-S5-v0` generates six rooms, not four —
 an upstream naming quirk in `minigrid`, documented in the fixtures README.

@@ -22,18 +22,20 @@ tests/         contract tests — synthetic writer (mirrors wm's format) + real 
 
 A second, independent part draws paper figures. Any experiment can export a dataset folder in the format of [docs/format.md](docs/format.md), and `wmviz draw` turns a figure file plus datasets into an image ([wmviz/dataset.py](wmviz/dataset.py), [wmviz/figure.py](wmviz/figure.py), [wmviz/kinds/](wmviz/kinds)). It shares no code with the trace reader or the renderer.
 
+[examples/](examples) holds synthetic datasets, figure files and a demo notebook. The images in [docs/images](docs/images) are drawn from them.
+
 See [wmviz/docs.md](wmviz/docs.md), [wmviz/trace/docs.md](wmviz/trace/docs.md), and [tests/docs.md](tests/docs.md) for each layer's implementation details.
 
 ### Core Implementation
 
-The package is installed as a `uv`-managed project exposing a single console script, `wmviz`, pointing at `wmviz.cli:app` ([pyproject.toml](pyproject.toml)). Core runtime dependencies are `numpy`, `typer`, `rich`, `pillow`, `imageio`/`imageio-ffmpeg` and `matplotlib`; `bpy` (the `blender` extra, Python 3.13 only) backs the Blender render backend; the modules that import it at module scope are [wmviz/scene/](wmviz/scene), [wmviz/animate.py](wmviz/animate.py), [wmviz/cameras.py](wmviz/cameras.py), [wmviz/overlays.py](wmviz/overlays.py) plus the render functions in [wmviz/render.py](wmviz/render.py), which import them lazily inside functions — so `wmviz`, `wmviz.render` and every non-render command work without Blender installed.
+The package is installed as a `uv`-managed project exposing a single console script, `wmviz`, pointing at `wmviz.cli:app` ([pyproject.toml](pyproject.toml)). Core runtime dependencies are `numpy`, `typer`, `rich`, `pillow`, `imageio`/`imageio-ffmpeg` and `matplotlib`; `bpy` (the `blender` extra, Python 3.13 only) backs the Blender render backend; the modules that import it at module scope are [wmviz/scene/](wmviz/scene), [wmviz/animate.py](wmviz/animate.py), [wmviz/cameras.py](wmviz/cameras.py), [wmviz/overlays.py](wmviz/overlays.py). The render functions in [wmviz/render.py](wmviz/render.py) import those lazily, so `wmviz`, `wmviz.render` and every non-render command work without Blender installed.
 
-The data flow for every CLI command is: resolve a run directory under `--logs`/`WMVIZ_LOGS` → load its `trace/index.csv` into an `Index` of `IndexRow`s → optionally apply `Filters` and sort. From there commands diverge: `list`/`pick` work on rows alone; `show` loads one `Episode` (including its decoded `Layout`) and renders an ASCII/PNG preview; `render` loads one episode and drives the Blender pipeline. This logic is described in [wmviz/docs.md](wmviz/docs.md) and [wmviz/trace/docs.md](wmviz/trace/docs.md).
+The data flow of every trace command is: resolve a run directory under `--logs`/`WMVIZ_LOGS` → load its `trace/index.csv` into an `Index` of `IndexRow`s → optionally apply `Filters` and sort. From there commands diverge: `list`/`pick` work on rows alone; `show` loads one `Episode` (including its decoded `Layout`) and renders an ASCII/PNG preview; `render` loads one episode and drives the Blender pipeline. This logic is described in [wmviz/docs.md](wmviz/docs.md) and [wmviz/trace/docs.md](wmviz/trace/docs.md).
 
 ### Things to Know
 
 - No pixel/video data is required to render an episode: an episode's world state (grid layout, agent trajectory, door states) is fully reconstructible from the trace arrays, so previews and Blender scenes are built from state rather than replaying recorded frames. Dream episodes are the exception — their `obs`/`dream_frames`/`recon_frames` pixel arrays are composited alongside the rendered scene, not used to reconstruct it.
 - The `.npz`-per-episode + CSV-index format is chosen for zero-dependency reads and crash safety (each episode file is self-contained; a truncated run still leaves earlier episodes intact) — this is a `wm`-side design decision that `wmviz` simply consumes.
-- `.gitignore` excludes `.venv/`, `__pycache__/`, `.pytest_cache/`, `renders/`, `*.blend1`, and `.superpowers/` (the latter is the Superpowers skill's local scratch directory, not part of the package).
+- `.gitignore` excludes `.venv/`, `__pycache__/`, `.pytest_cache/`, `renders/`, `*_frames/`, `*.blend1`, and `.superpowers/` (the latter is the Superpowers skill's local scratch directory, not part of the package).
 
 Created and maintained by Nori.

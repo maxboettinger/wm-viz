@@ -65,6 +65,10 @@ class Options(base.Options):
 type Key = tuple[str, Any]
 
 
+def _target(metric: str, part: object) -> str:
+    return metric if part is None else f"{metric}, panel {part}"
+
+
 def _panels(options: Options, metrics: list[str], parts: list[Any]) -> list[tuple[Key, Settings]]:
     """Every metric uses the same value order. Exact settings override metric defaults."""
     overrides: dict[Key, dict[str, Any]] = {}
@@ -76,7 +80,7 @@ def _panels(options: Options, metrics: list[str], parts: list[Any]) -> list[tupl
         if metric is None or metric not in metrics or (value is not None and not options.panel):
             raise base.FigureError(f"panels: select a metric in {metrics}, value needs panel")
         if (metric, value) in overrides:
-            raise base.FigureError(f"panels: repeated target {(metric, value)}")
+            raise base.FigureError(f"panels: repeated target {_target(metric, value)}")
         if value is not None and value not in parts:
             raise DatasetError(f"panels: no {options.panel} {value!r}, available {parts}")
         overrides[metric, value] = {
@@ -131,6 +135,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
         data[metric] = measured, quoted
     for i, (key, settings) in enumerate(_panels(options, metrics, parts)):
         metric, part = key
+        where = _target(metric, part)
         m, p = divmod(i, len(parts))
         slot = m * stride + p
         axis = figure.add_subplot(rows, columns, slot + 1)
@@ -142,7 +147,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             row_index = slot // columns
             extra[row_index] = max(extra[row_index], _legend(axis, visible, width, title))
         else:
-            axis.set_title(title, size=10)
+            axis.set_title(title, size=10, weight="bold" if local else "normal")
         column = table.columns[metric]
         if column.unit == "fraction" and settings.yscale != "log":
             axis.set_ylim(-0.04, 1.04)
@@ -150,7 +155,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
         axis.set_ylabel(wrap(ylabel, PANEL[1] - (0.25 if local else 0.5), 10))
         xlabel = x_column.label if settings.xlabel is None else settings.xlabel
         clipped |= _panel(
-            axis, series, quoted.get(part, []), looks, options.seeds, xlabel, settings, key
+            axis, series, quoted.get(part, []), looks, options.seeds, xlabel, settings, where
         )
         if local or settings.xlabel is not None:
             # The exponent shares the first line below the ticks with the x label.
@@ -220,7 +225,7 @@ def _panel(
     thin: bool,
     label: str,
     settings: Settings,
-    key: Key,
+    where: str,
 ) -> bool:
     axis.grid(ls=":", color="0.75")
     axis.set_axisbelow(True)
@@ -231,7 +236,7 @@ def _panel(
         for option in ("xlim", "ylim", "hlines"):
             values = getattr(settings, option)
             if (logx if option == "xlim" else logy) and values and min(values) <= 0:
-                raise base.FigureError(f"{key}: {option} must be positive on a log axis")
+                raise base.FigureError(f"{where}: {option} must be positive on a log axis")
 
         def check(name: str, x: float, component: str, y: float) -> None:
             if logx and x <= 0:
@@ -239,7 +244,7 @@ def _panel(
             elif not logy or 0 < y < math.inf:
                 return
             raise DatasetError(
-                f"{key}, {name} at x {x}: log axis needs positive {component}, got {y}"
+                f"{where}, {name} at x {x}: log axis needs positive {component}, got {y}"
             )
 
         for name, points in measured.items():

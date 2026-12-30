@@ -1,0 +1,22 @@
+kind = "maps"
+data = "maze"
+value = "bonus"
+row = "env"
+column = "arm"
+scale = "column"
+where = {step = 300000}
+
+[[columns]]
+value = "rnd"
+label = "RND"
+bar = "RND bonus"
+
+[[columns]]
+value = "noveld"
+label = "NovelD"
+bar = "NovelD bonus"
+
+[[columns]]
+value = "deir"
+label = "DEIR"
+bar = "DEIR reward"

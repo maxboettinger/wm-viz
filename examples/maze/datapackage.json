@@ -1,0 +1,90 @@
+{
+ "format_version": 1,
+ "name": "maze",
+ "constants": {
+  "env": "Two rooms"
+ },
+ "resources": [
+  {
+   "name": "metrics",
+   "path": "metrics.csv",
+   "schema": {
+    "fields": [
+     {
+      "name": "arm",
+      "type": "string"
+     },
+     {
+      "name": "step",
+      "type": "number",
+      "unit": "steps",
+      "title": "Environment steps"
+     },
+     {
+      "name": "x",
+      "type": "number",
+      "unit": "cells",
+      "title": "x"
+     },
+     {
+      "name": "y",
+      "type": "number",
+      "unit": "cells",
+      "title": "y"
+     },
+     {
+      "name": "seed",
+      "type": "string"
+     },
+     {
+      "name": "visits",
+      "type": "number",
+      "unit": "visits",
+      "title": "Visits per episode"
+     },
+     {
+      "name": "bonus",
+      "type": "number",
+      "unit": "1",
+      "title": "Intrinsic reward"
+     }
+    ],
+    "primaryKey": [
+     "arm",
+     "step",
+     "x",
+     "y",
+     "seed"
+    ]
+   }
+  },
+  {
+   "name": "cells",
+   "path": "cells.csv",
+   "schema": {
+    "fields": [
+     {
+      "name": "x",
+      "type": "number",
+      "unit": "cells",
+      "title": "x"
+     },
+     {
+      "name": "y",
+      "type": "number",
+      "unit": "cells",
+      "title": "y"
+     },
+     {
+      "name": "kind",
+      "type": "string"
+     }
+    ],
+    "primaryKey": [
+     "x",
+     "y"
+    ]
+   }
+  }
+ ]
+}

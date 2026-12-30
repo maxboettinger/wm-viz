@@ -1,6 +1,0 @@
-# Commits that only reformat. `git blame` skips them, after
-# `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
-# A squash merge changes the SHA: then replace it with the merged commit.
-
-# style: apply ruff format and the safe autofixes
-dd8b23f61c1cbfcb6821a0e981c667c024c36ff4

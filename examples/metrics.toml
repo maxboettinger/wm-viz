@@ -1,0 +1,10 @@
+kind = "curves"
+data = "curves"
+line = "arm"
+y = ["return", "coverage"]
+panel = "env"
+columns = 2
+
+[[panels]]
+metric = "return"
+ylim = [0, 12]
