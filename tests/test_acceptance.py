@@ -6,9 +6,9 @@ import re
 from pathlib import Path
 
 import pytest
-from dataset_files import curves, dataset, figure, maps, quoted
 from typer.testing import CliRunner
 
+from dataset_files import curves, dataset, figure, maps, quoted
 from wmviz.cli import app
 
 ROOT = Path(__file__).parent.parent

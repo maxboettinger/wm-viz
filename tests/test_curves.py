@@ -2,10 +2,10 @@
 
 import numpy as np
 import pytest
-from dataset_files import curve_rows, curves, dataset, figure, quoted
 from matplotlib.colors import to_rgba
 
 import wmviz.figure
+from dataset_files import curve_rows, curves, dataset, figure, quoted
 from wmviz.figure import build, draw
 
 BASE = 'kind = "curves"\ndata = "data"\ny = "return"\nline = "arm"\n'

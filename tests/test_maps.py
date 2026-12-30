@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-from dataset_files import cells, dataset, figure, map_rows, maps
 
+from dataset_files import cells, dataset, figure, map_rows, maps
 from wmviz.dataset import DatasetError
 from wmviz.figure import build
 from wmviz.kinds.maps import _positions, _short

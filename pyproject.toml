@@ -36,6 +36,7 @@ module-root = ""
 
 [tool.ruff]
 line-length = 100
+src = [".", "tests"] # the tests import `dataset_files` from their own folder
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ANN", "PYI"]

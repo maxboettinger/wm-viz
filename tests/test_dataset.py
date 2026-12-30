@@ -3,8 +3,8 @@
 import json
 
 import pytest
-from dataset_files import cells, curves, dataset, map_rows, maps, quoted
 
+from dataset_files import cells, curves, dataset, map_rows, maps, quoted
 from wmviz.dataset import DatasetError, load, stack
 
 
