@@ -1,4 +1,5 @@
 """wmviz/aggregate.py: visit counts (no bpy)."""
+
 import numpy as np
 
 from wmviz.aggregate import cumulative_visit_counts

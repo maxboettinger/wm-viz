@@ -1,0 +1,4 @@
+# Project values for maxapp. Template: ~/github/max-core/templates/files/.maxapp
+ci=scripts/ci.sh
+# The acceptance tests of the figure commands judge later changes, so a change to them needs Max.
+judge_paths=tests/test_acceptance.py

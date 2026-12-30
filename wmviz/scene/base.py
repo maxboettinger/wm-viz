@@ -4,12 +4,13 @@ Carried over from blender-dream's scene.py: world-space brick walls, noise floor
 warm sun + flat sky, AgX. bpy 5.0 gotchas: Action.fcurves is gone (use fcurves()),
 noise/ramp sockets are called "Factor".
 """
+
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import bpy
 
@@ -23,7 +24,7 @@ class Style:
     wall_color1: RGBA = (0.55, 0.35, 0.25, 1)
     wall_color2: RGBA = (0.45, 0.25, 0.18, 1)
     mortar: RGBA = (0.75, 0.72, 0.68, 1)
-    brick_scale: float = 1.2               # bricks are ~0.2 units tall at cell size 1
+    brick_scale: float = 1.2  # bricks are ~0.2 units tall at cell size 1
     floor_dark: RGBA = (0.15, 0.15, 0.17, 1)
     floor_light: RGBA = (0.35, 0.34, 0.32, 1)
     goal_color: RGBA = (1.0, 0.45, 0.1, 1)
@@ -39,6 +40,7 @@ class Style:
 
 # ── Scene / animation plumbing ────────────────────────────────────────────────
 
+
 def reset_scene() -> bpy.types.Scene:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
@@ -49,7 +51,7 @@ def reset_scene() -> bpy.types.Scene:
     return s
 
 
-def fcurves(obj) -> list:
+def fcurves(obj: bpy.types.Object) -> list[bpy.types.FCurve]:
     """All F-curves animating `obj` (bpy 5 slotted actions; Action.fcurves is gone)."""
     ad = obj.animation_data
     if ad is None or ad.action is None:
@@ -59,7 +61,7 @@ def fcurves(obj) -> list:
     return list(act.layers[0].strips[0].channelbag(slot).fcurves)
 
 
-def set_interpolation(obj, discrete: bool, data_path: str | None = None) -> None:
+def set_interpolation(obj: bpy.types.Object, discrete: bool, data_path: str | None = None) -> None:
     for fc in fcurves(obj):
         if data_path is not None and fc.data_path != data_path:
             continue
@@ -68,13 +70,13 @@ def set_interpolation(obj, discrete: bool, data_path: str | None = None) -> None
             kp.easing = "EASE_IN_OUT"
 
 
-def set_linear(obj) -> None:
+def set_linear(obj: bpy.types.Object) -> None:
     for fc in fcurves(obj):
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"
 
 
-def keyframe_hidden(obj, frame: int, hidden: bool) -> None:
+def keyframe_hidden(obj: bpy.types.Object, frame: int, hidden: bool) -> None:
     """Keyframe render+viewport visibility of `obj` and all its descendants at `frame`
     (booleans hold until the next key; Blender does not propagate hide_* through parenting)."""
     for o in (obj, *obj.children_recursive):
@@ -90,13 +92,18 @@ def new_collection(name: str) -> bpy.types.Collection:
     return col
 
 
-def link_only(obj, collection) -> None:
+def link_only(obj: bpy.types.Object, collection: bpy.types.Collection) -> None:
     for c in list(obj.users_collection):
         c.objects.unlink(obj)
     collection.objects.link(obj)
 
 
-def _finish(obj, name, material, collection):
+def _finish(
+    obj: bpy.types.Object,
+    name: str,
+    material: bpy.types.Material | None,
+    collection: bpy.types.Collection | None,
+) -> bpy.types.Object:
     obj.name = name
     if material is not None:
         obj.data.materials.append(material)
@@ -105,26 +112,39 @@ def _finish(obj, name, material, collection):
     return obj
 
 
-def new_box(name, center, dims, material, collection):
+def new_box(
+    name: str,
+    center: Sequence[float],
+    dims: Sequence[float],
+    material: bpy.types.Material | None,
+    collection: bpy.types.Collection | None,
+) -> bpy.types.Object:
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=tuple(center))
     obj = bpy.context.active_object
     obj.scale = tuple(dims)
     return _finish(obj, name, material, collection)
 
 
-def new_plane(name, center, size, material, collection):
+def new_plane(
+    name: str,
+    center: Sequence[float],
+    size: float,
+    material: bpy.types.Material | None,
+    collection: bpy.types.Collection | None,
+) -> bpy.types.Object:
     bpy.ops.mesh.primitive_plane_add(size=size, location=tuple(center))
     return _finish(bpy.context.active_object, name, material, collection)
 
 
 # ── Materials ─────────────────────────────────────────────────────────────────
 
-def _new_material(name: str):
+
+def _new_material(name: str) -> tuple[bpy.types.Material, bpy.types.NodeTree]:
     mat = bpy.data.materials.new(name)  # bpy 5 creates the node tree (use_nodes is deprecated)
     return mat, mat.node_tree
 
 
-def make_wall_material(style: Style):
+def make_wall_material(style: Style) -> bpy.types.Material:
     mat, tree = _new_material("Wall")
     bsdf = tree.nodes["Principled BSDF"]
     # World-space position drives the brick pattern so scale is independent of object scale.
@@ -157,7 +177,7 @@ def make_wall_material(style: Style):
     return mat
 
 
-def make_floor_material(style: Style):
+def make_floor_material(style: Style) -> bpy.types.Material:
     """Noise/ramp base; emission = Object Info Color so a heatmap can keyframe obj.color.
     Tiles are created with color (0,0,0,1), i.e. no emission until the overlay sets it."""
     mat, tree = _new_material("Floor")
@@ -176,7 +196,7 @@ def make_floor_material(style: Style):
     return mat
 
 
-def make_goal_material(style: Style):
+def make_goal_material(style: Style) -> bpy.types.Material:
     mat, tree = _new_material("Goal")
     tree.nodes.clear()
     out = tree.nodes.new("ShaderNodeOutputMaterial")
@@ -187,8 +207,9 @@ def make_goal_material(style: Style):
     return mat
 
 
-def make_color_material(name: str, rgba: RGBA, emission: float = 0.0):
-    """Flat-colour material, idempotent by name: a repeat call returns the existing one unchanged."""
+def make_color_material(name: str, rgba: RGBA, emission: float = 0.0) -> bpy.types.Material:
+    """Flat-colour material, idempotent by name: a repeat call returns the existing one
+    unchanged."""
     existing = bpy.data.materials.get(name)
     if existing is not None:
         return existing
@@ -202,7 +223,7 @@ def make_color_material(name: str, rgba: RGBA, emission: float = 0.0):
     return mat
 
 
-def make_object_color_material(name: str):
+def make_object_color_material(name: str) -> bpy.types.Material:
     """Base colour and emission both read Object Info → Color (trail segments, markers)."""
     mat, tree = _new_material(name)
     bsdf = tree.nodes["Principled BSDF"]
@@ -215,6 +236,7 @@ def make_object_color_material(name: str):
 
 
 # ── Lighting, render settings, files ─────────────────────────────────────────
+
 
 def add_lighting(style: Style) -> None:
     bpy.ops.object.light_add(type="SUN", location=(0, 0, 10))
@@ -255,7 +277,9 @@ def save_blend(path: Path | str) -> Path:
     return path
 
 
-def asset_or(library: Path | None, name: str, fallback: Callable[[], object]):
+def asset_or(
+    library: Path | None, name: str, fallback: Callable[[], bpy.types.Object]
+) -> bpy.types.Object:
     """Object `name` appended from `library` (.blend) if present there, else `fallback()`.
     The appended object is linked into the scene collection and renamed uniquely by Blender."""
     if library is not None and Path(library).exists():

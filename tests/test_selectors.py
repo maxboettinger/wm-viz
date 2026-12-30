@@ -22,7 +22,7 @@ def test_filters(rows):
 
 
 def test_sort(rows):
-    assert [r.episode_id for r in sort_rows(rows, "return")][0] == 3
+    assert next(r.episode_id for r in sort_rows(rows, "return")) == 3
     assert [r.episode_id for r in sort_rows(rows, "start_step", descending=False)][:2] == [0, 1]
     with pytest.raises(ValueError):
         sort_rows(rows, "bogus")
@@ -30,13 +30,15 @@ def test_sort(rows):
 
 def test_pick_selectors(rows):
     assert pick(rows, "best-return").episode_id == 3
-    assert pick(rows, "most-cells").episode_id == 3        # T=8 → most unique cells
+    assert pick(rows, "most-cells").episode_id == 3  # T=8 → most unique cells
     assert pick(rows, "first-success").episode_id == 3
     assert pick(rows, "first-door").episode_id == 1
     assert pick(rows, "first-key").episode_id == 1
     assert pick(rows, "latest").episode_id == 5
     assert pick(rows, "at-step", at_step=210).episode_id == 4
-    assert pick(rows, "at-step", at_step=110).episode_id == 2  # tie with 3 broken by lower episode_id
+    assert (
+        pick(rows, "at-step", at_step=110).episode_id == 2
+    )  # tie with 3 broken by lower episode_id
 
 
 def test_pick_no_match_messages(rows):

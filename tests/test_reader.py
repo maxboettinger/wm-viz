@@ -23,7 +23,7 @@ def test_index_loads_rows_and_types(run_dir):
 
 def test_index_missing_trace_dir_has_clear_error(tmp_path):
     (tmp_path / "norun").mkdir()
-    with pytest.raises(FileNotFoundError, match="trace/index.csv"):
+    with pytest.raises(FileNotFoundError, match=r"trace/index.csv"):
         Index.load(tmp_path / "norun")
 
 
@@ -74,7 +74,8 @@ def test_episode_rejects_wrong_format_version(run_dir, tmp_path):
     src = idx.path_of(idx.by_id(0))
     with np.load(src) as z:
         data = {k: z[k] for k in z.files}
-    meta = json.loads(str(data["meta"])); meta["format_version"] = 2
+    meta = json.loads(str(data["meta"]))
+    meta["format_version"] = 2
     data["meta"] = json.dumps(meta)
     bad = tmp_path / "bad.npz"
     np.savez(bad, **data)

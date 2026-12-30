@@ -335,11 +335,11 @@ rows = sort_rows(apply_filters(idx.rows, Filters(phase="eval")), "return")
 best = pick(idx.rows, "first-success")
 
 ep = Episode.load(idx.path_of(best))
-ep.agent_pos          # (T+1, 2) int64 — x, y per step
-ep.agent_dir          # (T+1,) 0=east 1=south 2=west 3=north
-ep.door_open          # (T+1, n_doors) bool
-ep.layout.rooms       # list of (x, y, w, h) for MultiRoom envs
-ep.layout.doors       # {(x, y): colour}
+ep.agent_pos  # (T+1, 2) int64 — x, y per step
+ep.agent_dir  # (T+1,) 0=east 1=south 2=west 3=north
+ep.door_open  # (T+1, n_doors) bool
+ep.layout.rooms  # list of (x, y, w, h) for MultiRoom envs
+ep.layout.doors  # {(x, y): colour}
 ep.meta["env_id"], ep.length, ep.ret
 ```
 
@@ -386,6 +386,7 @@ wmviz/aggregate.py        cumulative visit counts for the heatmap overlay (no bp
 wmviz/grid.py             MiniGrid palette and heading vectors shared by mpl.py and the bpy layer
 wmviz/mpl.py              matplotlib drawing behind save_png (no bpy)
 wmviz/dataset.py          datasets: load, stack, where, distinct, reduce (no bpy)
+wmviz/jsonline.py         the line of an entry in datapackage.json, for error messages
 wmviz/figure.py           figure file -> matplotlib figure -> image
 wmviz/options.py          typed options of a figure file
 wmviz/style.py            label, colour, line and marker per method
@@ -397,6 +398,7 @@ wmviz/cameras.py          topdown/follow/fpv/orbit/iso presets (bpy)
 wmviz/overlays.py         trail, heatmap overlays (bpy)
 wmviz/render.py           RenderConfig, frame rendering, resume, mp4 (bpy at call time)
 wmviz/cli.py              the wmviz command (runs, list, pick, show, render, check, draw)
+scripts/ci.sh             every check, as CI runs it
 scripts/trim_trace.py     trims a full wm trace down to a small fixture
 tests/                    unit tests + contract tests against real wm traces
 tests/fixtures/           three real, trimmed runs, one of them dream episodes (see tests/fixtures/README.md)
@@ -411,9 +413,17 @@ command except `render` work without Blender installed.
 ## Development
 
 ```bash
-uv sync --extra blender --group dev
-uv run pytest -q
+uv sync --extra blender            # the dev group with pytest, ruff and ty comes along
+scripts/ci.sh blender              # every check, the Blender tests included (Python 3.13)
+scripts/ci.sh                      # every check without Blender
+uv run ruff format .               # fixes the format
+git config blame.ignoreRevsFile .git-blame-ignore-revs   # git blame skips the formatting
 ```
+
+`scripts/ci.sh` runs `ruff check`, `ruff format --check`, `ty check` and
+`pytest` with the locked packages, in a fresh environment. GitHub Actions runs it on every push and
+pull request: on Python 3.12 without Blender and on Python 3.13 with it. The
+run with Blender fails on a missing `bpy` and on a skipped test.
 
 `tests/conftest.py` builds synthetic traces that mirror `wm`'s writer;
 `tests/test_fixtures_real.py` checks the reader against real recordings
@@ -421,12 +431,8 @@ so a format drift in `wm` shows up here. To refresh the fixtures after a
 `wm` format change, follow `tests/fixtures/README.md`.
 
 Tests that need `bpy` (scene building, rendering) are marked `slow` and
-skip automatically when `bpy` isn't importable. Without Blender:
-
-```bash
-uv sync --group dev
-uv run pytest -q -m "not slow"     # 80 of 124 tests, no bpy needed
-```
+skip automatically when `bpy` isn't importable. While you work on something
+else, `uv run pytest -q -m "not slow"` leaves them out.
 
 Note that `MiniGrid-MultiRoom-N4-S5-v0` generates six rooms, not four —
 an upstream naming quirk in `minigrid`, documented in the fixtures README.

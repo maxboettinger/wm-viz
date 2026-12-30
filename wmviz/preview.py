@@ -1,4 +1,5 @@
 """Quick looks at one episode without Blender: ASCII map and a matplotlib PNG."""
+
 from __future__ import annotations
 
 from collections import Counter

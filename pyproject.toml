@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.9",
     "numpy>=1.26",
-    "typer>=0.12",
+    "typer>=0.16.0",
     "rich>=13",
     "pillow>=10",
     "imageio>=2.31",
@@ -20,14 +20,61 @@ blender = ["bpy>=5.2; python_version == '3.13'"]
 wmviz = "wmviz.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+]
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.12.18,<0.13.0"]
+build-backend = "uv_build"
 
-[tool.hatch.build.targets.wheel]
-packages = ["wmviz"]
+[tool.uv.build-backend]
+module-name = "wmviz"
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+src = [".", "tests"] # the tests import `dataset_files` from their own folder
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ANN", "PYI"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+# A judge file that stays as `ruff format` leaves it, with three long docstrings and strings.
+"tests/test_acceptance.py" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# typer reads these calls from the signature, so they are no shared defaults.
+extend-immutable-calls = ["typer.Argument", "typer.Option"]
+
+[tool.ty.environment]
+python-version = "3.12"
+python-platform = "all"
+
+[tool.ty.rules]
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "warn"
+unsound-return = "error"
+
+[tool.ty.analysis]
+return-type-inference = "always"
+# bpy and mathutils come with the `blender` extra only. Reading them as Any gives the same result with and without it.
+replace-imports-with-any = ["bpy", "bpy.**", "mathutils"]
+
+[[tool.ty.overrides]]
+include = ["tests/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"        # matplotlib getters return ArrayLike, npz values are splatted
+not-subscriptable = "ignore"            # the same ArrayLike values, and fields that a fixture fills
+missing-union-attribute = "ignore"      # `obs`, `dream` and `parent` are None only without the fixture
+missing-attribute = "ignore"            # `Text.xy`, and stand-ins for Blender objects
+unsupported-operator = "ignore"         # rows of mixed values in the dataset helpers
+unsupported-bool-conversion = "ignore"  # one numpy scalar from an npz file
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

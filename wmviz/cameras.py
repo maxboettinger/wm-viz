@@ -4,9 +4,11 @@ Static presets (topdown, iso) frame the layout and need no episode; moving prese
 (follow, fpv, orbit) are keyframed at `step_frame(t)` for every state of an Episode.
 fpv follows `cfg.discrete`, follow is EMA-smoothed and eased, orbit is linear.
 """
+
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import bpy
 from mathutils import Vector
@@ -21,7 +23,7 @@ STATIC_PRESETS = ("topdown", "iso")
 EYE_Z = 0.5
 
 
-def look_at(obj, target) -> None:
+def look_at(obj: bpy.types.Object, target: Sequence[float] | Vector) -> None:
     """Rotate `obj` so its -Z axis (a camera's view direction) points at `target`.
     The new Euler is made compatible with the current one, so successive calls (keyframes)
     never wrap through ±π and interpolate the short way round."""
@@ -29,7 +31,7 @@ def look_at(obj, target) -> None:
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler("XYZ", obj.rotation_euler)
 
 
-def _new_camera(name: str):
+def _new_camera(name: str) -> bpy.types.Object:
     bpy.ops.object.camera_add(location=(0, 0, 0))
     cam = bpy.context.active_object
     cam.name = name
@@ -37,20 +39,27 @@ def _new_camera(name: str):
     return cam
 
 
-def _ema(values, alpha: float):
-    out, prev = [], None
+def _ema(values: Sequence[tuple[float, ...]], alpha: float) -> list[tuple[float, ...]]:
+    out: list[tuple[float, ...]] = []
+    prev = None
     for v in values:
-        prev = v if prev is None else tuple(alpha * a + (1 - alpha) * b for a, b in zip(v, prev))
+        prev = (
+            v
+            if prev is None
+            else tuple(alpha * a + (1 - alpha) * b for a, b in zip(v, prev, strict=False))
+        )
         out.append(prev)
     return out
 
 
-def _key_pose(cam, frame: int) -> None:
+def _key_pose(cam: bpy.types.Object, frame: int) -> None:
     cam.keyframe_insert("location", frame=frame)
     cam.keyframe_insert("rotation_euler", frame=frame)
 
 
-def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig):
+def add_camera(
+    preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig
+) -> bpy.types.Object:
     """Create `Cam_<preset>`, keyframe it if the preset moves, make it the scene camera.
     `ep` may be None for the static presets only."""
     if preset not in PRESETS:
@@ -75,6 +84,7 @@ def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig)
         look_at(cam, centre)
         return cam
 
+    assert ep is not None  # the static presets have returned above
     if preset == "orbit":
         cam.data.lens = 35
         r = 1.1 * size
@@ -92,7 +102,7 @@ def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig)
         for t in range(ep.length + 1):
             x, y = (int(v) for v in ep.agent_pos[t])
             cam.location = cell_center(x, y, EYE_Z)
-            cam.rotation_euler = (math.pi / 2, 0.0, yaws[t] - math.pi / 2)   # yaw 0 looks along +X
+            cam.rotation_euler = (math.pi / 2, 0.0, yaws[t] - math.pi / 2)  # yaw 0 looks along +X
             _key_pose(cam, step_frame(t, cfg))
         set_interpolation(cam, cfg.discrete)
         return cam

@@ -1,4 +1,5 @@
 """wmviz/scene — Blender scene primitives (needs bpy; skipped otherwise)."""
+
 import math
 
 import pytest
@@ -6,11 +7,27 @@ import pytest
 bpy = pytest.importorskip("bpy")
 pytestmark = pytest.mark.slow
 
-from wmviz.scene.base import (Style, add_lighting, asset_or, configure_render, fcurves,  # noqa: E402
-                              keyframe_hidden, link_only, make_color_material, make_floor_material,
-                              make_goal_material, make_object_color_material,
-                              make_wall_material, new_box, new_collection, new_plane,
-                              reset_scene, save_blend, set_interpolation, set_linear)
+from wmviz.scene.base import (  # noqa: E402
+    Style,
+    add_lighting,
+    asset_or,
+    configure_render,
+    fcurves,
+    keyframe_hidden,
+    link_only,
+    make_color_material,
+    make_floor_material,
+    make_goal_material,
+    make_object_color_material,
+    make_wall_material,
+    new_box,
+    new_collection,
+    new_plane,
+    reset_scene,
+    save_blend,
+    set_interpolation,
+    set_linear,
+)
 
 
 def test_reset_scene_is_empty_and_agx():
@@ -22,8 +39,13 @@ def test_reset_scene_is_empty_and_agx():
 def test_materials_build_without_error():
     reset_scene()
     st = Style()
-    for mat in (make_wall_material(st), make_floor_material(st), make_goal_material(st),
-                make_object_color_material("Trail"), make_color_material("Lava", st.lava_color, 2.0)):
+    for mat in (
+        make_wall_material(st),
+        make_floor_material(st),
+        make_goal_material(st),
+        make_object_color_material("Trail"),
+        make_color_material("Lava", st.lava_color, 2.0),
+    ):
         assert mat.node_tree is not None and mat.node_tree.nodes
     # the floor material reads the per-object colour so heatmaps can keyframe Object.color
     floor = bpy.data.materials["Floor"]
@@ -35,8 +57,13 @@ def test_make_color_material_is_idempotent_by_name():
     a = make_color_material("DoorPanel-blue", (0, 0, 1, 1))
     b = make_color_material("DoorPanel-blue", (1, 0, 0, 1), emission=2.0)
     assert a is b and a.name == "DoorPanel-blue"
-    assert [m.name for m in bpy.data.materials] == ["DoorPanel-blue"]   # no "DoorPanel-blue.001"
-    assert tuple(a.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value) == (0, 0, 1, 1)
+    assert [m.name for m in bpy.data.materials] == ["DoorPanel-blue"]  # no "DoorPanel-blue.001"
+    assert tuple(a.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value) == (
+        0,
+        0,
+        1,
+        1,
+    )
 
 
 def test_new_box_and_collections():
@@ -67,21 +94,21 @@ def test_fcurves_and_interpolation():
     set_interpolation(o, discrete=True)
     assert all(kp.interpolation == "CONSTANT" for fc in fcurves(o) for kp in fc.keyframe_points)
     bpy.context.scene.frame_set(4)
-    assert o.location.x == pytest.approx(0.0)          # constant: holds until frame 7
+    assert o.location.x == pytest.approx(0.0)  # constant: holds until frame 7
     set_interpolation(o, discrete=False)
     bpy.context.scene.frame_set(4)
     assert 0.0 < o.location.x < 2.0
     assert fcurves(o)[0].keyframe_points[0].easing == "EASE_IN_OUT"
     set_linear(o)
     bpy.context.scene.frame_set(4)
-    assert o.location.x == pytest.approx(1.0)          # linear: halfway between frames 1 and 7
+    assert o.location.x == pytest.approx(1.0)  # linear: halfway between frames 1 and 7
 
 
 def test_keyframe_hidden_holds_until_next_key_and_covers_children():
     reset_scene()
     o = new_box("h", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection)
     child = new_box("hc", (0, 0, 1), (1, 1, 1), None, bpy.context.scene.collection)
-    child.parent = o                     # Blender does not propagate hide_* through parenting
+    child.parent = o  # Blender does not propagate hide_* through parenting
     keyframe_hidden(o, 1, True)
     keyframe_hidden(o, 5, False)
     bpy.context.scene.frame_set(3)
@@ -112,13 +139,24 @@ def test_asset_or_falls_back_and_loads_from_library(tmp_path):
     lib = save_blend(tmp_path / "lib.blend")
     reset_scene()
     made = []
-    a = asset_or(None, "Agent", lambda: made.append(1) or new_box("Agent", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection))
+    a = asset_or(
+        None,
+        "Agent",
+        lambda: (
+            made.append(1)
+            or new_box("Agent", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection)
+        ),
+    )
     assert made == [1] and a.dimensions.x == pytest.approx(1.0)
     reset_scene()
     b = asset_or(lib, "Agent", lambda: pytest.fail("fallback must not run when the asset exists"))
     assert b.name.startswith("Agent") and b.dimensions.x == pytest.approx(0.3)
     assert b.name in bpy.context.scene.objects
-    c = asset_or(lib, "Missing", lambda: new_box("Missing", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection))
+    c = asset_or(
+        lib,
+        "Missing",
+        lambda: new_box("Missing", (0, 0, 0), (1, 1, 1), None, bpy.context.scene.collection),
+    )
     assert c.dimensions.x == pytest.approx(1.0)
 
 
@@ -126,8 +164,7 @@ def test_asset_or_falls_back_and_loads_from_library(tmp_path):
 
 from pathlib import Path  # noqa: E402
 
-from wmviz.scene.minigrid import (SceneObjects, YAW, build_scene, cell_center, door_axis,  # noqa: E402
-                                  front_cell)
+from wmviz.scene.minigrid import YAW, SceneObjects, build_scene, cell_center, door_axis, front_cell  # noqa: E402
 from wmviz.trace import Episode, Index  # noqa: E402
 
 FIX = Path(__file__).parent / "fixtures"
@@ -151,22 +188,24 @@ def _assert_panel_opens_into_passage(layout, cell, panel):
     of an open panel is necessarily still over the door cell.)"""
     axis = door_axis(layout, cell)
     cx, cy, _ = cell_center(*cell)
-    fx, fy = front_cell(cell, 0 if axis == "y" else 3)        # passage runs across the wall
+    fx, fy = front_cell(cell, 0 if axis == "y" else 3)  # passage runs across the wall
     panel.rotation_euler.z += math.pi / 2
     lo, hi = _world_bbox(panel)
     panel.rotation_euler.z -= math.pi / 2
-    if axis == "y":                                             # opens into (x+1, y)
+    if axis == "y":  # opens into (x+1, y)
         assert fx <= hi[0] <= fx + 1 and lo[0] >= cx - 1e-6
         assert -(fy + 1) <= lo[1] and hi[1] <= -fy
-    else:                                                       # opens into (x, y-1)
+    else:  # opens into (x, y-1)
         assert -(fy + 1) <= hi[1] <= -fy and lo[1] >= cy - 1e-6
         assert fx <= lo[0] and hi[0] <= fx + 1
 
 
 def _assert_linked(sc):
     """Every built object sits in its type's collection (later stages toggle whole collections)."""
+
     def names(objs):
         return {c.name for o in objs for c in o.users_collection}
+
     assert names(sc.walls) == {"Walls"} and names(sc.floor.values()) == {"Floor"}
     assert names(f for pair in sc.doors.values() for f in pair) == {"Doors"}
     assert names(list(sc.keys.values()) + sc.goals) == {"Items"} and names([sc.agent]) == {"Agent"}
@@ -175,13 +214,21 @@ def _assert_linked(sc):
 def test_cell_center_and_yaw():
     assert cell_center(0, 0) == (0.5, -0.5, 0.0)
     assert cell_center(3, 2, 0.25) == (3.5, -2.5, 0.25)
-    assert YAW[0] == 0 and YAW[1] == pytest.approx(-math.pi / 2) and YAW[3] == pytest.approx(math.pi / 2)
-    assert front_cell((2, 3), 0) == (3, 3) and front_cell((2, 3), 1) == (2, 4) and front_cell((2, 3), 3) == (2, 2)
+    assert (
+        YAW[0] == 0
+        and YAW[1] == pytest.approx(-math.pi / 2)
+        and YAW[3] == pytest.approx(math.pi / 2)
+    )
+    assert (
+        front_cell((2, 3), 0) == (3, 3)
+        and front_cell((2, 3), 1) == (2, 4)
+        and front_cell((2, 3), 3) == (2, 2)
+    )
 
 
 def test_door_axis_on_doorkey_fixture():
     ep = _first_episode("doorkey6x6")
-    (cell, _), = ep.layout.doors.items()
+    ((cell, _),) = ep.layout.doors.items()
     x, y = cell
     lay = ep.layout
     expected = "x" if ((x - 1, y) in lay.walls or (x + 1, y) in lay.walls) else "y"
@@ -198,31 +245,38 @@ def test_build_scene_object_counts_doorkey():
     assert set(sc.doors) == set(lay.doors) and set(sc.keys) == set(lay.keys)
     assert len(sc.goals) == len(lay.goals) == 1
     n_floor = lay.width * lay.height - len(lay.walls) - len(lay.doors)
-    assert len(sc.floor) == n_floor and all(tuple(o.color[:3]) == (0.0, 0.0, 0.0) for o in sc.floor.values())
+    assert len(sc.floor) == n_floor and all(
+        tuple(o.color[:3]) == (0.0, 0.0, 0.0) for o in sc.floor.values()
+    )
     assert sc.agent.name == "Agent" and sc.agent.children and sc.carried is None
-    nose, = sc.agent.children
+    (nose,) = sc.agent.children
     bpy.context.view_layer.update()
-    assert nose.matrix_world.translation.x > sc.agent.location.x   # nose points +X at yaw 0
+    assert nose.matrix_world.translation.x > sc.agent.location.x  # nose points +X at yaw 0
     assert set(sc.collections) == {"Floor", "Walls", "Doors", "Items", "Agent"}
     _assert_linked(sc)
     assert any(o.type == "LIGHT" for o in bpy.data.objects) and bpy.context.scene.world is not None
-    assert "Lava" not in bpy.data.materials                        # created only for layouts with lava
+    assert "Lava" not in bpy.data.materials  # created only for layouts with lava
 
 
 def test_door_panel_origin_is_hinge_and_key_has_colour():
     reset_scene()
     ep = _first_episode("doorkey6x6")
     sc = build_scene(ep.layout)
-    (cell, (frame, panel)), = sc.doors.items()
+    ((cell, (_frame, panel)),) = sc.doors.items()
     cx, cy, _ = cell_center(*cell)
     # hinge sits on the cell edge, not the cell centre
-    assert abs(panel.location.x - cx) == pytest.approx(0.4, abs=0.11) or abs(panel.location.y - cy) == pytest.approx(0.4, abs=0.11)
-    assert abs(panel.rotation_euler.z) in (0.0, pytest.approx(math.pi / 2))   # ±π/2: closed yaw follows YAW[1]
+    assert abs(panel.location.x - cx) == pytest.approx(0.4, abs=0.11) or abs(
+        panel.location.y - cy
+    ) == pytest.approx(0.4, abs=0.11)
+    assert abs(panel.rotation_euler.z) in (
+        0.0,
+        pytest.approx(math.pi / 2),
+    )  # ±π/2: closed yaw follows YAW[1]
     # the panel mesh extends only to one side of its origin (so rotating swings it open)
     xs = [v.co.x for v in panel.data.vertices]
     assert min(xs) == pytest.approx(0.0) and max(xs) == pytest.approx(1.0)
     _assert_panel_opens_into_passage(ep.layout, cell, panel)
-    (kcell, key), = sc.keys.items()
+    ((kcell, key),) = sc.keys.items()
     colour = ep.layout.keys[kcell]
     assert key.data.materials[0].name.startswith(f"Key-{colour}")
 
@@ -234,7 +288,9 @@ def test_build_scene_multiroom_has_many_doors():
     assert len(sc.doors) == len(ep.layout.doors) >= 5
     assert len(sc.walls) == len(ep.layout.walls)
     # one panel material per door colour, not one per door
-    assert len([m for m in bpy.data.materials if m.name.startswith("DoorPanel-")]) == len({c for c in ep.layout.doors.values()})
+    assert len([m for m in bpy.data.materials if m.name.startswith("DoorPanel-")]) == len(
+        {c for c in ep.layout.doors.values()}
+    )
     for cell, (_, panel) in sc.doors.items():
         _assert_panel_opens_into_passage(ep.layout, cell, panel)
     _assert_linked(sc)
@@ -250,14 +306,18 @@ def test_build_scene_places_and_links_asset_library_objects(tmp_path):
     reset_scene()
     ep = _first_episode("doorkey6x6")
     sc = build_scene(ep.layout, assets=lib)
-    (cell, (frame, panel)), = sc.doors.items()
-    (kcell, key), = sc.keys.items()
+    ((cell, (frame, panel)),) = sc.doors.items()
+    ((kcell, key),) = sc.keys.items()
     assert all(o.get("from_lib") == 1 for o in (frame, panel, key, sc.agent))
-    assert not any(o.get("from_lib") for o in sc.walls)              # not in the library → procedural
+    assert not any(o.get("from_lib") for o in sc.walls)  # not in the library → procedural
     # library objects follow the same placement conventions as procedural ones
     cx, cy, _ = cell_center(*cell)
     assert tuple(frame.location) == pytest.approx((cx, cy, 0.0))
-    assert abs(panel.location.x - cx) == pytest.approx(0.4, abs=0.11) or abs(panel.location.y - cy) == pytest.approx(0.4, abs=0.11)
+    assert abs(panel.location.x - cx) == pytest.approx(0.4, abs=0.11) or abs(
+        panel.location.y - cy
+    ) == pytest.approx(0.4, abs=0.11)
     assert abs(panel.rotation_euler.z) in (0.0, pytest.approx(math.pi / 2))
-    assert tuple(key.location) == pytest.approx(cell_center(*kcell))   # library key stands on its origin
+    assert tuple(key.location) == pytest.approx(
+        cell_center(*kcell)
+    )  # library key stands on its origin
     _assert_linked(sc)
