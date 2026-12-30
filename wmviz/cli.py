@@ -9,12 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
-import numpy as np
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from .trace import Episode, Index, IndexRow, find_runs, parse_ref
+from .trace import Episode, Index, IndexRow, TraceError, find_runs, parse_ref, read_meta
 from .trace.selectors import SELECTORS, SORT_KEYS, Filters, NoMatch, apply_filters, sort_rows
 from .trace.selectors import pick as pick_row
 
@@ -41,10 +40,29 @@ def _fail(msg: str, code: int = 1) -> NoReturn:
     raise typer.Exit(code)
 
 
+def _load_index(run_dir: Path) -> Index:
+    """`Index.load` with its warning on stderr."""
+    idx = Index.load(run_dir)
+    if idx.incomplete_line is not None:
+        typer.echo(
+            f"warning: {run_dir / 'trace' / 'index.csv'}:{idx.incomplete_line}: "
+            "skipped an incomplete last line, wm may still be writing it",
+            err=True,
+        )
+    return idx
+
+
 def _index(run: str) -> Index:
     try:
-        return Index.load(state.logs / run)
-    except FileNotFoundError as e:
+        return _load_index(state.logs / run)
+    except (TraceError, OSError) as e:
+        _fail(str(e))
+
+
+def _episode(idx: Index, row: IndexRow) -> Episode:
+    try:
+        return Episode.load(idx.path_of(row))
+    except (TraceError, OSError) as e:
         _fail(str(e))
 
 
@@ -96,11 +114,8 @@ def runs() -> None:
     errors: list[tuple[str, Exception]] = []
     for p in found:
         try:
-            idx = Index.load(p)
-            meta = {}
-            if idx.rows:
-                with np.load(idx.path_of(idx.rows[-1])) as z:
-                    meta = json.loads(str(z["meta"]))
+            idx = _load_index(p)
+            meta = read_meta(idx.path_of(idx.rows[-1])) if idx.rows else {}
             last = max((r.end_step for r in idx.rows), default=0)
             t.add_row(
                 p.name,
@@ -109,7 +124,7 @@ def runs() -> None:
                 str(len(idx.rows)),
                 str(last),
             )
-        except (OSError, ValueError, KeyError) as e:
+        except (TraceError, OSError) as e:
             t.add_row(p.name, "?", "?", "?", "?")
             errors.append((p.name, e))
     console.print(t)
@@ -248,11 +263,18 @@ def _no_match_hint(idx: Index, rows: list[IndexRow]) -> str:
     return "; candidates: " + ", ".join(r.ref(idx.run_name) for r in candidates)
 
 
-def resolve_episode(logs: Path, ref: str) -> tuple[Index, IndexRow, Episode]:
-    run, ep_id = parse_ref(ref)
-    idx = Index.load(logs / run)
-    row = idx.by_id(ep_id)
-    return idx, row, Episode.load(idx.path_of(row))
+def _resolve(ref: str) -> tuple[Index, IndexRow, Episode]:
+    """`<run>/ep000123` → that episode."""
+    try:
+        run, ep_id = parse_ref(ref)
+    except ValueError as e:
+        _fail(str(e))
+    idx = _index(run)
+    try:
+        row = idx.by_id(ep_id)
+    except KeyError as e:
+        _fail(e.args[0])
+    return idx, row, _episode(idx, row)
 
 
 _SELECTOR_FLAGS = (
@@ -324,10 +346,7 @@ def _target(
     if "/" in target:
         if selector is not None:
             _fail("give either <run>/ep000123 or <run> plus one selector, not both", 2)
-        try:
-            return resolve_episode(state.logs, target)
-        except (ValueError, FileNotFoundError, KeyError) as e:
-            _fail(e.args[0] if isinstance(e, KeyError) and e.args else str(e))
+        return _resolve(target)
     if selector is None:
         _fail(
             f"TARGET is a run name: give exactly one selector ({_SELECTOR_FLAGS}) "
@@ -336,7 +355,7 @@ def _target(
         )
     idx = _index(target)
     row = _pick(idx, filters, selector, at_step)
-    return idx, row, Episode.load(idx.path_of(row))
+    return idx, row, _episode(idx, row)
 
 
 def _parse_res(s: str) -> tuple[int, int]:
@@ -550,11 +569,7 @@ def show(
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
     from .preview import ascii_map, save_png
 
-    try:
-        idx, row, ep = resolve_episode(state.logs, ref)
-    except (ValueError, FileNotFoundError, KeyError) as e:
-        msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
-        _fail(msg)
+    idx, row, ep = _resolve(ref)
     m = ep.meta
     console.print(
         f"[bold]{row.ref(idx.run_name)}[/bold]  {m.get('env_id')}  "

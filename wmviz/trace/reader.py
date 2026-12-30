@@ -7,13 +7,20 @@ logs/<run>/trace/index.csv + logs/<run>/trace/episodes/ep_NNNNNN.npz.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
+import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from numpy.lib.npyio import NpzFile
 
 FORMAT_VERSION = 1
 
@@ -34,6 +41,10 @@ IDX_TO_OBJECT = {
 IDX_TO_COLOR = {0: "red", 1: "green", 2: "blue", 3: "purple", 4: "yellow", 5: "grey"}
 
 _REF = re.compile(r"^(?P<run>[^/]+)/(?:ep)?(?P<id>\d+)$")
+
+
+class TraceError(ValueError):
+    """A trace file that cannot be read. The message names the file."""
 
 
 def parse_ref(ref: str) -> tuple[str, int]:
@@ -101,10 +112,33 @@ class IndexRow:
         return f"{run_name}/ep{self.episode_id:06d}"
 
 
+def _index_rows(path: Path, data: bytes) -> list[IndexRow]:
+    """The rows of complete CSV lines. A line that does not parse raises with its number."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        line = data.count(b"\n", 0, e.start) + 1
+        raise TraceError(f"{path}:{line}: not UTF-8") from e
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    rows = []
+    try:
+        for d in reader:
+            # DictReader files surplus values under None and fills missing ones with None
+            if None in d or None in d.values():
+                raise ValueError("not as many fields as the header")
+            rows.append(IndexRow.from_csv(d))
+    except KeyError as e:
+        raise TraceError(f"{path}:{reader.line_num}: no column {e}") from e
+    except (csv.Error, ValueError) as e:
+        raise TraceError(f"{path}:{reader.line_num}: {e}") from e
+    return rows
+
+
 @dataclass
 class Index:
     run_dir: Path
     rows: list[IndexRow]
+    incomplete_line: int | None = None  # number of a last line that was skipped
 
     @property
     def run_name(self) -> str:
@@ -118,15 +152,11 @@ class Index:
             raise FileNotFoundError(
                 f"no trace/index.csv under {run_dir} — was the run recorded with --trace auto?"
             )
-        with open(path, newline="") as fh:
-            reader = csv.DictReader(fh)
-            rows = []
-            for d in reader:
-                try:
-                    rows.append(IndexRow.from_csv(d))
-                except (KeyError, ValueError) as e:
-                    raise ValueError(f"{path}:{reader.line_num}: {e}") from e
-        return cls(run_dir, rows)
+        data = path.read_bytes()
+        # `wm` appends one line per episode, so a last line without a line end may still grow
+        end = max(data.rfind(b"\n"), data.rfind(b"\r")) + 1
+        incomplete = len(data[:end].splitlines()) + 1 if end < len(data) else None
+        return cls(run_dir, _index_rows(path, data[:end]), incomplete)
 
     def by_id(self, episode_id: int) -> IndexRow:
         for r in self.rows:
@@ -193,6 +223,32 @@ class Layout:
         return lay
 
 
+@contextmanager
+def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
+    """The arrays and `meta` of one episode file. Whatever fails while they are read raises a
+    TraceError that names the file. A missing file raises FileNotFoundError."""
+    with open(path, "rb") as fh:
+        complete = zipfile.is_zipfile(fh)
+    if not complete:
+        raise TraceError(f"{path}: damaged episode file, not a complete .npz archive")
+    try:
+        with np.load(path) as z:
+            meta = json.loads(str(z["meta"]))
+            if not isinstance(meta, dict):
+                raise TraceError(f"{path}: damaged episode file, meta is not a JSON object")
+            yield z, meta
+    except TraceError:
+        raise
+    except Exception as e:  # zipfile, zlib, numpy and json fail on damaged bytes in many ways
+        raise TraceError(f"{path}: damaged episode file ({type(e).__name__}: {e})") from e
+
+
+def read_meta(path: Path | str) -> dict[str, Any]:
+    """The `meta` of one episode file, without its arrays."""
+    with _open_episode(Path(path)) as (_, meta):
+        return meta
+
+
 @dataclass
 class Episode:
     path: Path
@@ -221,15 +277,14 @@ class Episode:
     @classmethod
     def load(cls, path: Path | str) -> Episode:
         path = Path(path)
-        with np.load(path) as z:
-            meta = json.loads(str(z["meta"]))
+        with _open_episode(path) as (z, meta):
             v = meta.get("format_version")
             if v != FORMAT_VERSION:
-                raise ValueError(
+                raise TraceError(
                     f"trace format {v} not supported by wmviz (expects {FORMAT_VERSION}): {path}"
                 )
             if meta.get("env_family") != "minigrid":
-                raise ValueError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
+                raise TraceError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
             files = set(z.files)
             layout = Layout.from_grid(z["layout"], z["rooms"] if "rooms" in files else None)
             dream = None

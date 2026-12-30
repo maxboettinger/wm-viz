@@ -377,6 +377,12 @@ per episode. Each npz contains a JSON `meta` string and these arrays:
 | `recon_frames` | `(dream_start, H, W, 3)` uint8 | Dream episodes only: the world model's posterior reconstructions of states `0..dream_start-1` |
 | `dream_frames` | `(horizon, H, W, 3)` uint8 | Dream episodes only: imagined states from `dream_start` on |
 
+`wm` may still be writing while you read. A last line of `index.csv` without
+a line end is skipped with a warning on stderr. Every other line must parse,
+otherwise the error names the file and the line. A damaged, truncated or
+missing episode file gives an error that names the file, and `runs` still
+lists the other runs.
+
 The format is versioned (`format_version` 1 in `meta`); the reader
 rejects other versions rather than guessing. The writer lives in
 `wm/trace.py` in the `wm` repo; the two projects share no code, only

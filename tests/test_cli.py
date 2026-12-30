@@ -251,3 +251,15 @@ def test_render_module_imports_without_bpy():
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "(1920, 1080)"
+
+
+def test_damaged_traces_exit_1_and_name_the_file(logs_dir, run_dir):
+    episode = run_dir / "trace" / "episodes" / "ep_000003.npz"
+    episode.write_bytes(episode.read_bytes()[:100])
+    r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/ep000003")
+    assert r.exit_code == 1 and str(episode) in r.output.replace("\n", "")
+
+    index = run_dir / "trace" / "index.csv"
+    index.write_bytes(index.read_bytes() + b"9,eval,task\r\n")
+    r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0")
+    assert r.exit_code == 1 and f"{index}:9:" in r.output.replace("\n", "")

@@ -5,7 +5,7 @@ import re
 import numpy as np
 import pytest
 
-from wmviz.trace import Episode, Index, Layout, find_runs, parse_ref
+from wmviz.trace import Episode, Index, Layout, TraceError, find_runs, parse_ref, read_meta
 
 
 def test_index_loads_rows_and_types(run_dir):
@@ -93,3 +93,27 @@ def test_parse_ref_forms():
 def test_find_runs(logs_dir):
     (logs_dir / "no-trace-run").mkdir()
     assert [p.name for p in find_runs(logs_dir)] == ["p2e-doorkey6x6-s0"]
+
+
+@pytest.mark.parametrize("ending", [b"\r\n", b"\n"])
+def test_index_keeps_every_line_with_a_line_end(run_dir, ending):
+    index = run_dir / "trace" / "index.csv"
+    index.write_bytes(index.read_bytes().replace(b"\r\n", ending))
+    idx = Index.load(run_dir)
+    assert len(idx.rows) == 7 and idx.incomplete_line is None
+    index.write_bytes(index.read_bytes() + b"7,eval,task")
+    idx = Index.load(run_dir)
+    assert len(idx.rows) == 7 and idx.incomplete_line == 9
+
+
+def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
+    bad = tmp_path / "bad.npz"
+    np.savez(bad, meta=json.dumps({"format_version": 1, "env_family": "minigrid"}))
+    assert read_meta(bad)["env_family"] == "minigrid"
+    with pytest.raises(TraceError, match=re.escape(str(bad))):
+        Episode.load(bad)
+    bad.write_bytes(b"not a zip file")
+    with pytest.raises(TraceError, match=re.escape(str(bad))):
+        read_meta(bad)
+    with pytest.raises(FileNotFoundError):
+        Episode.load(tmp_path / "missing.npz")
