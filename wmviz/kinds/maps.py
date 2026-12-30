@@ -39,12 +39,21 @@ class Note:
 
 
 @dataclass(frozen=True, kw_only=True)
+class MapColumn:
+    value: float | str
+    label: str | None = None
+    bar: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Options(base.Options):
     value: str
     row: str
     column: str = "step"
     steps: dict[str, list[float | str]] = field(default_factory=dict)
-    scale: Literal["shared", "row"] = "shared"
+    scale: Literal["shared", "row", "column"] = "shared"
+    columns: list[MapColumn] = field(default_factory=list)
+    bar_labels: dict[str, str] | None = None
     arrow: bool = False
     maze: bool = False
     colormap: str = "Reds"
@@ -70,6 +79,32 @@ class _Sheet:
         return axis
 
 
+def _columns(
+    options: Options, steps: dict[str, list[Any]]
+) -> tuple[dict[Any, int], dict[Any, str | None], dict[Any, str]]:
+    """Match the typed values after step selection, before formatting any labels."""
+    horizontal = options.scale == "column"
+    row_labels = options.bar_labels or {}
+    if options.bar_labels is not None and options.scale != "row":
+        raise base.FigureError('bar_labels needs scale = "row"')
+    if unknown := row_labels.keys() - steps.keys():
+        raise DatasetError(f"bar_labels: unknown methods {sorted(unknown)}")
+    shown = {s for row in steps.values() for s in row}
+    headings, labels = {}, {}
+    for entry in options.columns:
+        if entry.bar is not None and not horizontal:
+            raise base.FigureError('columns.bar needs scale = "column"')
+        if entry.value in headings:
+            raise base.FigureError(f"columns: repeated value {entry.value!r}")
+        if entry.value not in shown:
+            raise DatasetError(f"columns: no displayed {options.column} {entry.value!r}")
+        headings[entry.value] = entry.label
+        if entry.bar is not None:
+            labels[entry.value] = entry.bar
+    order = dict.fromkeys([*headings, *sorted(shown)])
+    return {s: i for i, s in enumerate(order)}, headings, labels
+
+
 def draw(table: Table, options: Options, style: Style) -> Figure:
     cells = _cells(table)
     looks = style.looks(table.distinct(options.row))
@@ -77,26 +112,42 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     steps = _steps(table, options, list(looks))
     column = table.columns[options.column]
     colours = _colours(options.colormap)
-    norms = _norms(means, steps, options.scale)
-    columns = _positions(steps, options.arrow)
+    horizontal = options.scale == "column"
+    rank, headings, labels = _columns(options, steps)
+    if headings:
+        steps = {name: sorted(row, key=rank.__getitem__) for name, row in steps.items()}
+    columns = _positions(steps, options.arrow, list(rank), horizontal)
+    groups = {
+        (name, s): s if horizontal else name if options.scale == "row" else None
+        for name, s in columns
+    }
+    norms = _norms(means, groups)
+    default = table.columns[options.value].label
 
     x0, y0, across, down = _extent(cells)
     size = MAP / max(across, down)  # one cell
     tile = max(size * across, 1.2) + 2 * PAD  # width of the tile that holds a maze
     notes = _notes(options, steps, tile)
-    top = PAD if options.arrow else TITLE
+    titles = {s: wrap(t, tile - PAD, 9.5) for s, t in headings.items() if t is not None}
+    extra = NOTE * max((t.count("\n") for t in titles.values()), default=0)
+    top = PAD if options.arrow else TITLE + extra
+    arrow = ARROW + 2 * extra if options.arrow else 0
     note = NOTE * max((text.count("\n") + 1 for text in notes.values()), default=0)
     height = top + size * down + note + PAD
-    tops = [
-        i * (height + PAD) + ((i + 1) // 2 * ARROW if options.arrow else 0)
-        for i in range(len(looks))
-    ]
-    total = tops[-1] + height + (ARROW if options.arrow and len(looks) % 2 else 0)
+    tops = [i * (height + PAD) + ((i + 1) // 2 * arrow) for i in range(len(looks))]
+    total = tops[-1] + height + arrow * (len(looks) % 2)
     picture = 1.5 * MAP if options.maze else 0
     head = picture + (2 * PAD if options.maze else 0)
     left = head + HEAD + PAD
     right = left + max(columns.values()) * (tile + PAD) + tile + (TIP if options.arrow else 0)
-    sheet = _Sheet(right + PAD + BAR, max(total, picture))
+    bottom = max(total, picture)
+    captions = {}
+    if horizontal:
+        captions = {s: wrap(labels.get(s, default), tile - PAD, 9) for s in rank if norms[s]}
+        strip = 0.72 + NOTE * max(t.count("\n") for t in captions.values()) if captions else 0
+        sheet = _Sheet(right, bottom + strip)
+    else:
+        sheet = _Sheet(right + PAD + BAR, bottom)
 
     if options.maze:
         _maze(
@@ -126,12 +177,13 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
                 xlim=(left_edge, left_edge + tile / size),
                 ylim=(y0 - 0.5 + (height - top) / size, y0 - 0.5 - top / size),
             )
-            _map(axis, cells, means.get((name, step), {}), colours, norms[name], 72 * size)
+            norm = norms[groups[name, step]]
+            _map(axis, cells, means.get((name, step), {}), colours, norm, 72 * size)
             if not options.arrow:
                 axis.text(
                     0.5,
-                    1 - TITLE / 2 / height,
-                    _step(step, steps, column),
+                    1 - top / 2 / height,
+                    titles.get(step, _step(step, steps, column)),
                     size=8.5,
                     transform=axis.transAxes,
                     ha="center",
@@ -154,33 +206,51 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             pair = list(looks)[above : above + 2]
             ticks = [
                 [
-                    (columns[name, step] * (tile + PAD) + tile / 2, _short(step, steps))
+                    (
+                        columns[name, step] * (tile + PAD) + tile / 2,
+                        titles.get(step, _short(step, steps)),
+                    )
                     for step in steps[name]
                 ]
                 for name in pair
             ]
             _arrow(
                 sheet.axes(
-                    left, tops[above] + height, right - left, ARROW + PAD, f"arrow {above // 2}"
+                    left, tops[above] + height, right - left, arrow + PAD, f"arrow {above // 2}"
                 ),
                 ticks,
                 right - left,
                 column.label,
+                arrow + PAD,
             )
-    bars = (
-        [(None, 0.0, min(total, 2.6))]
-        if options.scale == "shared"
-        else [(name, y, height) for name, y in zip(looks, tops, strict=False)]
-    )
-    for name, y, length in bars:
-        norm = norms[name or next(iter(looks))]
-        if norm is not None:
+    if horizontal:
+        bars = [(step, left + i * (tile + PAD), tile) for step, i in rank.items()]
+    elif options.scale == "row":
+        bars = [(name, y, height) for name, y in zip(looks, tops, strict=True)]
+    else:
+        bars = [(None, 0.0, min(total, 2.6))]
+    for key, pos, length in bars:
+        if (norm := norms[key]) is None:
+            continue
+        colour = ScalarMappable(norm, colours)
+        if horizontal:
+            axis = sheet.axes(pos + 0.15, bottom + 0.12, length - 0.3, 0.12, f"{key} scale")
+            lo, hi = colour.get_clim()
+            assert lo is not None and hi is not None
+            ticks = np.linspace(lo, hi, 3)
+            if max(len(f"{v:.3g}") for v in ticks) > 8:
+                ticks = ticks[::2]
+            bar = sheet.figure.colorbar(
+                colour, cax=axis, orientation="horizontal", ticks=ticks, format="%.3g"
+            )
+            bar.set_label(captions[key], size=8)
+        else:
             axis = sheet.axes(
-                right + PAD, y + 0.06, 0.12, length - 0.12, f"{name or 'shared'} scale"
+                right + PAD, pos + 0.06, 0.12, length - 0.12, f"{key or 'shared'} scale"
             )
-            bar = sheet.figure.colorbar(ScalarMappable(norm, colours), cax=axis)
-            bar.ax.tick_params(labelsize=7.5)
-            bar.set_label(wrap(table.columns[options.value].label, length, 8), size=8)
+            bar = sheet.figure.colorbar(colour, cax=axis)
+            bar.set_label(wrap((options.bar_labels or {}).get(key, default), length, 8), size=8)
+        bar.ax.tick_params(labelsize=7.5)
     return sheet.figure
 
 
@@ -233,17 +303,19 @@ def _steps(table: Table, options: Options, names: list[str]) -> dict[str, list[A
     return {name: sorted(options.steps.get(name) or recorded[name] or every) for name in names}
 
 
-def _positions(steps: dict[str, list[Any]], arrow: bool) -> dict[tuple[str, Any], float]:
+def _positions(
+    steps: dict[str, list[Any]], arrow: bool, order: list[Any] | None = None, aligned: bool = False
+) -> dict[tuple[str, Any], float]:
     """The place of each map in its row, counted in tiles. Along an arrow a later step is always
     further right, also between rows, and maps of one row never overlap."""
-    if not arrow:
+    if not arrow and not aligned:
         return {(name, step): float(i) for name, row in steps.items() for i, step in enumerate(row)}
     places: dict[tuple[str, Any], float] = {}
     last = dict.fromkeys(steps, -1.0)
     place = -0.35
-    for step in sorted({step for row in steps.values() for step in row}):
+    for i, step in enumerate(order or sorted({step for row in steps.values() for step in row})):
         here = [name for name, row in steps.items() if step in row]
-        place = max(place + 0.35, *(last[name] + 1 for name in here))
+        place = i if aligned else max(place + 0.35, *(last[name] + 1 for name in here))
         for name in here:
             places[name, step] = last[name] = place
     return places
@@ -251,18 +323,12 @@ def _positions(steps: dict[str, list[Any]], arrow: bool) -> dict[tuple[str, Any]
 
 def _norms(
     means: dict[tuple[str, Any], dict[tuple[int, int], float]],
-    steps: dict[str, list[Any]],
-    scale: str,
-) -> dict[str, Normalize | None]:
-    """The colour scale of each method over the maps it shows.
-    None if there is nothing to colour."""
-    shown = {
-        name: [value for step in row for value in means.get((name, step), {}).values() if value]
-        for name, row in steps.items()
-    }
-    if scale == "shared":
-        every = [v for values in shown.values() for v in values]
-        shown = {name: every for name in shown}
+    groups: dict[tuple[str, Any], Any],
+) -> dict[Any, Normalize | None]:
+    """Pool the nonzero cell means of the displayed tiles once per bar."""
+    shown: dict[Any, list[float]] = {}
+    for tile, key in groups.items():
+        shown.setdefault(key, []).extend(v for v in means.get(tile, {}).values() if v)
     return {
         name: Normalize(min(0, *values), max(0, *values)) if values else None
         for name, values in shown.items()
@@ -354,10 +420,11 @@ def _maze(axis: Axes, cells: Cells, points: float) -> None:
     _ends(axis, cells, points / max(width, height), "#4ddb4d", "white")
 
 
-def _arrow(axis: Axes, ticks: list[list[tuple[float, str]]], width: float, label: str) -> None:
+def _arrow(
+    axis: Axes, ticks: list[list[tuple[float, str]]], width: float, label: str, height: float
+) -> None:
     """A time arrow with the steps of the row above on its upper side and of the row below on its
     lower side."""
-    height = ARROW + PAD
     middle, half = height / 2, 0.08
     axis.set(xlim=(0, width), ylim=(0, height))
     axis.patch.set_visible(False)
