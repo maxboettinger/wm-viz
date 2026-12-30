@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 
@@ -74,6 +75,8 @@ def _panels(options: Options, metrics: list[str], parts: list[Any]) -> list[tupl
             metric = metrics[0]
         if metric is None or metric not in metrics or (value is not None and not options.panel):
             raise base.FigureError(f"panels: select a metric in {metrics}, value needs panel")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise base.FigureError("panels.value must be finite")
         if (metric, value) in overrides:
             raise base.FigureError(f"panels: repeated target {(metric, value)}")
         if value is not None and value not in parts:
@@ -145,11 +148,16 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
         if column.unit == "fraction" and settings.yscale != "log":
             axis.set_ylim(-0.04, 1.04)
         ylabel = column.label if settings.ylabel is None else settings.ylabel
-        axis.set_ylabel(wrap(ylabel, PANEL[1] - 0.5, 10))
+        axis.set_ylabel(wrap(ylabel, PANEL[1] - (0.25 if local else 0.5), 10))
         xlabel = x_column.label if settings.xlabel is None else settings.xlabel
         clipped |= _panel(
             axis, series, quoted.get(part, []), looks, options.seeds, xlabel, settings, key
         )
+        if local or settings.xlabel is not None:
+            # The exponent shares the first line below the ticks with the x label.
+            axis.get_xticklabels()
+            offset = axis.xaxis.get_major_formatter().get_offset()
+            axis.set_xlabel(wrap(axis.get_xlabel(), width - 0.9, 10), labelpad=16 if offset else 4)
     if local:
         figure.set_figheight(height + sum(extra))
     if clipped:
@@ -270,6 +278,16 @@ def _panel(
             axis.set(**{option: setting})
     for value in settings.hlines or []:
         axis.axhline(value, ls="--", color="0.35", lw=1, zorder=1.8)
+    if clipped:
+        # Log transforms send zero far below the plot. Interpolating there would fill
+        # the entire interval on either side of a single low point.
+        floor = axis.get_ylim()[0]
+        for band in axis.collections:
+            if isinstance(band, (LineCollection, PolyCollection)):
+                edges = [np.array(path.vertices) for path in band.get_paths()]
+                for edge in edges:
+                    edge[edge[:, 1] <= 0, 1] = floor
+                band.set_verts(edges)
     if quoted and (logx or logy or settings.hlines or settings.xlim or settings.ylim):
         axis.get_xlim()  # resolve deferred autoscaling before transforming points
     for name, x, y in quoted:  # after all points, which move the axis limits

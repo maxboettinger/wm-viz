@@ -284,6 +284,7 @@ def test_local_legend_skips_quotes_and_fits_long_names(tmp_path, monkeypatch):
     path = figure(
         tmp_path,
         spec + 'panel = "env"\nlegend = "panel"\ntitle = "Title"\nfooter = "Footer"\n'
+        '[axes]\nxlabel = "Number of environment steps since the start of training"\n'
         '[styles.rnd]\nlabel = "A method name that needs to wrap onto another line"',
     )
     fig = build(path)
@@ -298,9 +299,37 @@ def test_local_legend_skips_quotes_and_fits_long_names(tmp_path, monkeypatch):
             "plot": fig.axes[0],
             "title": fig.texts[0],
             "footer": fig.texts[1],
+            "label": fig.axes[0].xaxis.label,
+            "other_label": fig.axes[1].xaxis.label,
             "offset": fig.axes[0].xaxis.get_offset_text(),
         },
     )
     for name in ("plot", "title", "neighbor"):
         assert not boxes["legend"].overlaps(boxes[name])
-    assert boxes["footer"].y1 < boxes["offset"].y0
+    assert boxes["offset"].width > 0
+    for name in ("offset", "other_label", "footer"):
+        assert not boxes["label"].overlaps(boxes[name])
+
+
+@pytest.mark.parametrize("limits", ["", "ylim = [0.1, 10]"])
+def test_log_band_reaches_the_floor_only_at_the_low_step(tmp_path, limits):
+    rows = [
+        {"arm": "a", "step": step, "seed": str(i), "return": value}
+        for step, values in enumerate(((3, 4, 5), (1, 1, 10), (3, 4, 5)))
+        for i, value in enumerate(values)
+    ]
+    dataset(tmp_path / "data", rows, ["arm", "step", "seed"])
+    spec = BASE + 'band = "std"\n[axes]\nyscale = "log"\n' + limits
+    (axis,) = build(figure(tmp_path, spec)).axes
+    edge = axis.collections[0].get_paths()[0].vertices
+    floor = axis.get_ylim()[0]
+    assert min(edge[:, 1]) == floor > 0
+    assert set(edge[edge[:, 1] == floor, 0]) == {1}
+
+
+def test_nonfinite_panel_value_is_a_figure_error(tmp_path):
+    from wmviz.options import FigureError
+
+    curves(tmp_path / "data")
+    with pytest.raises(FigureError):
+        build(figure(tmp_path, BASE + 'panel = "arm"\n[[panels]]\nvalue = nan'))

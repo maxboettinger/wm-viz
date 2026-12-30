@@ -94,6 +94,8 @@ def _columns(
     for entry in options.columns:
         if entry.bar is not None and not horizontal:
             raise base.FigureError('columns.bar needs scale = "column"')
+        if isinstance(entry.value, float) and not np.isfinite(entry.value):
+            raise base.FigureError("columns.value must be finite")
         if entry.value in headings:
             raise base.FigureError(f"columns: repeated value {entry.value!r}")
         if entry.value not in shown:

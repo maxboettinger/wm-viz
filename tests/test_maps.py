@@ -247,3 +247,11 @@ bar = "Blank"
     for i, box in enumerate(boxes):
         assert not any(box.overlaps(other) for other in boxes[:i])
     assert bars[0].get_position().y1 < tiles(fig)["rnd 300"].get_position().y0
+
+
+def test_nonfinite_column_value_is_a_figure_error(tmp_path):
+    from wmviz.options import FigureError
+
+    maps(tmp_path / "data")
+    with pytest.raises(FigureError):
+        build(figure(tmp_path, BASE + "[[columns]]\nvalue = inf"))
