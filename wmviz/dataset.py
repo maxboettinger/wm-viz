@@ -13,6 +13,8 @@ from typing import Any, Iterable, Iterator, NoReturn
 
 import numpy as np
 
+from .jsonline import line_of
+
 HEADER = "datapackage.json"
 VERSION = 1
 MEAN = "mean"                                       # seed of a row that the writer already averaged
@@ -140,24 +142,13 @@ def stack(tables: list[Table]) -> Table:
 
 
 class _Header:
-    """The parsed `datapackage.json`. It remembers where each object starts, so an error names a line."""
+    """The parsed `datapackage.json`. It can find the line of an entry, so an error names one."""
 
     def __init__(self, path: Path):
         self.path = path
         self._text = _read(path)
-        self._starts: dict[int, int] = {}           # id of a parsed object -> its offset in the text
-        decoder = json.JSONDecoder()
-        parse = decoder.parse_object
-
-        def remember(state, *args):
-            value, end = parse(state, *args)
-            self._starts[id(value)] = state[1]
-            return value, end
-
-        decoder.parse_object = remember
-        decoder.scan_once = json.scanner.py_make_scanner(decoder)     # the C scanner ignores parse_object
         try:
-            self.root = decoder.decode(self._text)
+            self.root = json.loads(self._text)
         except json.JSONDecodeError as error:
             raise DatasetError(f"{path}:{error.lineno}: {error.msg}") from None
         if not isinstance(self.root, dict):
@@ -165,10 +156,7 @@ class _Header:
 
     def fail(self, node: dict, key: str, message: str) -> NoReturn:
         """Raise with the line of `key` in `node`, or the line where `node` starts."""
-        start = self._starts[id(node)]
-        found = self._text.find(json.dumps(key), start)
-        line = self._text.count("\n", 0, found if key in node and found >= 0 else start) + 1
-        raise DatasetError(f"{self.path}:{line}: {message}")
+        raise DatasetError(f"{self.path}:{line_of(self._text, self.root, node, key)}: {message}")
 
     def get(self, node: dict, key: str, kind: type, what: str) -> Any:
         if not isinstance(node.get(key), kind) or not node[key]:
