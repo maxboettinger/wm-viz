@@ -22,7 +22,7 @@ def test_filters(rows):
 
 
 def test_sort(rows):
-    assert [r.episode_id for r in sort_rows(rows, "return")][0] == 3
+    assert next(r.episode_id for r in sort_rows(rows, "return")) == 3
     assert [r.episode_id for r in sort_rows(rows, "start_step", descending=False)][:2] == [0, 1]
     with pytest.raises(ValueError):
         sort_rows(rows, "bogus")

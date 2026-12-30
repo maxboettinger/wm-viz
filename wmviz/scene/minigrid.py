@@ -10,11 +10,12 @@ Either way every object is linked into its type's collection (`Floor`, `Walls`,
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Matrix
 
 from ..grid import COLOR_RGB, DIR_VEC
@@ -41,7 +42,7 @@ def cell_center(x: int, y: int, z: float = 0.0) -> tuple[float, float, float]:
     return (float(x) + 0.5, -(float(y) + 0.5), float(z))
 
 
-def front_cell(pos, d: int) -> tuple[int, int]:
+def front_cell(pos: np.ndarray | Sequence[int], d: int) -> tuple[int, int]:
     dx, dy = DIR_VEC[int(d)]
     return int(pos[0]) + dx, int(pos[1]) + dy
 
@@ -66,23 +67,27 @@ class SceneObjects:
     collections: dict[str, bpy.types.Collection] = field(default_factory=dict)
 
 
-def _rgba(colour: str):
+def _rgba(colour: str) -> tuple[float, float, float, float]:
     r, g, b = COLOR_RGB.get(colour, COLOR_RGB["grey"])
     return (r, g, b, 1.0)
 
 
 def _asset(
-    assets: Path | None, name: str, col, fallback: Callable[[], bpy.types.Object]
+    assets: Path | None,
+    name: str,
+    col: bpy.types.Collection,
+    fallback: Callable[[], bpy.types.Object],
 ) -> tuple[bpy.types.Object, bool]:
     """`asset_or` + link into `col`. Returns (object, from_library) so a caller can tell whether
-    the procedural fallback ran (whose origin convention it controls) or a library object came back."""
+    the procedural fallback ran (whose origin convention it controls) or a library object came
+    back."""
     built = []
     obj = asset_or(assets, name, lambda: built.append(fallback()) or built[0])
     link_only(obj, col)
     return obj, not built
 
 
-def _make_agent(style: Style, col):
+def _make_agent(style: Style, col: bpy.types.Collection) -> bpy.types.Object:
     body = new_box(
         "Agent",
         (0, 0, AGENT_Z),
@@ -102,7 +107,9 @@ def _make_agent(style: Style, col):
     return body
 
 
-def _make_key(name: str, colour: str, center, col):
+def _make_key(
+    name: str, colour: str, center: Sequence[float], col: bpy.types.Collection
+) -> bpy.types.Object:
     mat = make_color_material(f"Key-{colour}", _rgba(colour), emission=0.4)
     bpy.ops.mesh.primitive_cylinder_add(
         radius=0.06, depth=0.45, location=(center[0], center[1], 0.25)
@@ -123,7 +130,9 @@ def _make_key(name: str, colour: str, center, col):
     return shaft
 
 
-def _make_door_frame(cell, colour: str, axis: str, style: Style, col):
+def _make_door_frame(
+    cell: tuple[int, int], colour: str, axis: str, style: Style, col: bpy.types.Collection
+) -> bpy.types.Object:
     """Two posts + lintel parented to one empty at the cell centre."""
     x, y = cell
     H = style.wall_height
@@ -150,7 +159,9 @@ def _make_door_frame(cell, colour: str, axis: str, style: Style, col):
     return frame
 
 
-def _make_door_panel(cell, colour: str, style: Style, col):
+def _make_door_panel(
+    cell: tuple[int, int], colour: str, style: Style, col: bpy.types.Collection
+) -> bpy.types.Object:
     """Box whose mesh spans x∈[0,1], z∈[0,1] in local space, so its origin is the hinge edge."""
     x, y = cell
     panel = new_box(
@@ -164,7 +175,14 @@ def _make_door_panel(cell, colour: str, style: Style, col):
     return panel
 
 
-def _make_door(cell, colour: str, axis: str, style: Style, col, assets: Path | None):
+def _make_door(
+    cell: tuple[int, int],
+    colour: str,
+    axis: str,
+    style: Style,
+    col: bpy.types.Collection,
+    assets: Path | None,
+) -> tuple[bpy.types.Object, bpy.types.Object]:
     """Frame at the cell centre; panel origin at the hinge post with `rotation_euler.z` = closed
     yaw (opening adds +π/2). Library and procedural objects are placed by the same hinge/yaw."""
     x, y = cell

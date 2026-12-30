@@ -35,7 +35,7 @@ def test_missing_values_and_mean_rows_do_not_count(tmp_path):
 
 def test_reduce_refuses_to_average_anything_but_seeds(tmp_path):
     table = load(curves(tmp_path / "data"))
-    with pytest.raises(DatasetError, match="more than one row for step 0.*seed 0"):
+    with pytest.raises(DatasetError, match=r"more than one row for step 0.*seed 0"):
         table.reduce(("step",), "return")  # would mix the two methods
     paper = load(quoted(tmp_path / "paper"))
     with pytest.raises(DatasetError, match="more than one row"):

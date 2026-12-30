@@ -111,7 +111,8 @@ def test_key_pickup_hides_floor_key_and_shows_carried_copy():
 
 
 def test_floor_key_stays_home_until_the_first_drop():
-    """The rest location must be keyed too: an unkeyed location F-curve extrapolates the first drop backwards."""
+    """The rest location must be keyed too: an unkeyed location F-curve extrapolates the first drop
+    backwards."""
     reset_scene()
     ep = _episode_with_key_and_door()
     t_drop = int(np.flatnonzero((ep.carrying[:-1] != -1) & (ep.carrying[1:] == -1))[0]) + 1

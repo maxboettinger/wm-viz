@@ -1,4 +1,5 @@
-"""The kinds of figures. Each is a module with `Options` and `draw(table, options, style) -> Figure`."""
+"""The kinds of figures.
+Each is a module with `Options` and `draw(table, options, style) -> Figure`."""
 
 from types import ModuleType
 

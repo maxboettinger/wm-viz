@@ -175,7 +175,7 @@ def test_values_outside_the_maze_and_notes_without_a_map_are_errors(tmp_path):
     maps(tmp_path / "data")
     with pytest.raises(DatasetError, match="no map for arm none at step 300"):
         build(figure(tmp_path, BASE + 'notes = [{ row = "none", step = 300, text = "x" }]'))
-    rows = map_rows() + [{"arm": "none", "step": 100, "x": 3, "y": 0, "seed": "0", "visits": 1.0}]
+    rows = [*map_rows(), {"arm": "none", "step": 100, "x": 3, "y": 0, "seed": "0", "visits": 1.0}]
     dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed"], cells())
     with pytest.raises(DatasetError, match="x 3, y 0"):
         build(figure(tmp_path, BASE))

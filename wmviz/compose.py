@@ -13,7 +13,7 @@ RGB = tuple[int, int, int]
 
 
 @cache
-def _font(size: int = 16):
+def _font(size: int = 16) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
     for name in ("DejaVuSans.ttf", "Arial.ttf", "Helvetica.ttc"):
         try:
             return ImageFont.truetype(name, size)
@@ -134,7 +134,7 @@ def split(
 ) -> np.ndarray:
     left = to_rgb(left)
     h = left.shape[0]
-    rw = int(round(right.shape[1] * h / right.shape[0]))
+    rw = round(right.shape[1] * h / right.shape[0])
     right_up = upscale(right, (rw, h))
     bar = _canvas(h, divider_px, divider)
     return hstack([left, bar, right_up], gap=0)

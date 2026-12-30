@@ -1,4 +1,5 @@
-"""Turns a figure file into an image: read it, load its datasets, let the kind draw, add title and footer."""
+"""Turns a figure file into an image: read it, load its datasets, let the kind draw, add title and
+footer."""
 
 from __future__ import annotations
 
@@ -50,7 +51,8 @@ def build(path: Path) -> Figure:
 
 
 def _frame(figure: Figure, title: str | None, footer: str | None) -> None:
-    """Title and footer sit outside the figure, so they never touch what the kind drew. `save` widens the page."""
+    """Title and footer sit outside the figure, so they never touch what the kind drew.
+    `save` widens the page."""
     width, height = figure.get_size_inches()
     for text, size, y, align, weight in (
         (title, 13, 1 + 0.08 / height, "bottom", "bold"),
@@ -69,7 +71,8 @@ def _frame(figure: Figure, title: str | None, footer: str | None) -> None:
 
 
 def draw(path: Path, out: Path | None = None) -> Path:
-    """Write the figure to `out`, or beside the figure file as a PNG. The suffix of `out` sets the format."""
+    """Write the figure to `out`, or beside the figure file as a PNG.
+    The suffix of `out` sets the format."""
     out = out or path.with_suffix(".png")
     if out.suffix[1:].lower() not in FigureCanvasBase.get_supported_filetypes():
         raise FigureError(

@@ -25,7 +25,8 @@ class Look:
 
     @property
     def edge(self) -> str:
-        """A white rim separates filled markers from lines. Markers such as `x` consist of their edge only."""
+        """A white rim separates filled markers from lines.
+        Markers such as `x` consist of their edge only."""
         return "white" if self.marker in (None, *Line2D.filled_markers) else self.colour
 
     def line2d(self) -> Line2D:
@@ -45,11 +46,12 @@ class Look:
 class Style:
     """`own` are the styles of the figure file, `shared` those of the `style.toml` beside it."""
 
-    def __init__(self, own: dict[str, StyleEntry], shared: dict[str, StyleEntry]):
+    def __init__(self, own: dict[str, StyleEntry], shared: dict[str, StyleEntry]) -> None:
         self._own, self._shared = own, shared
 
     def looks(self, methods: Iterable[Any]) -> dict[str, Look]:
-        """One look per method, keyed by its text. Methods of the figure file come first, with or without data."""
+        """One look per method, keyed by its text.
+        Methods of the figure file come first, with or without data."""
         names = list(dict.fromkeys([*self._own, *map(str, methods)]))
         entries = {name: self._entry(name) for name in names}
         used = {entry["colour"] for entry in entries.values()}
@@ -86,7 +88,7 @@ def wrap(text: str, width: float, size: float) -> str:
     )
 
 
-def _line(value: str | list[Any] | None) -> Any:
+def _line(value: str | list[Any] | None) -> str | tuple[Any, ...] | None:
     """`[offset, [on, off]]` as the tuples that matplotlib wants."""
     if isinstance(value, list):
         return tuple(tuple(part) if isinstance(part, list) else part for part in value)

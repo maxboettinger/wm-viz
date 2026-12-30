@@ -1,5 +1,6 @@
 """Reads datasets: a folder with `datapackage.json`, one CSV table and an optional `cells` table.
-docs/format.md describes the format. This module holds the only statistics: mean and band over seeds."""
+docs/format.md describes the format. This module holds the only statistics: mean and band over
+seeds."""
 
 from __future__ import annotations
 
@@ -32,7 +33,8 @@ type Cells = dict[tuple[int, int], str]  # one maze: (x, y) -> kind
 
 
 class Row(dict[str, Any]):
-    """Column -> str, int, float, or None for a missing value. `maze` is the maze that the row belongs to."""
+    """Column -> str, int, float, or None for a missing value.
+    `maze` is the maze that the row belongs to."""
 
     maze: Cells | None = None
 
@@ -135,7 +137,7 @@ class Table:
 
 
 def _position(by: Iterable[str], key: tuple[Any, ...]) -> str:
-    return ", ".join(f"{name} {part}" for name, part in zip(by, key))
+    return ", ".join(f"{name} {part}" for name, part in zip(by, key, strict=False))
 
 
 def _point(seeds: dict[str | None, float], band: str) -> Point:
@@ -156,7 +158,8 @@ def _shorten(values: list[Any]) -> str:
 
 
 def stack(tables: list[Table]) -> Table:
-    """One table with the rows of all. A column that two datasets share needs the same type and unit."""
+    """One table with the rows of all.
+    A column that two datasets share needs the same type and unit."""
     columns: dict[str, Column] = {}
     for table in tables:
         for name, new in table.columns.items():
@@ -174,7 +177,7 @@ def stack(tables: list[Table]) -> Table:
 class _Header:
     """The parsed `datapackage.json`. It can find the line of an entry, so an error names one."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = path
         self._text = _read(path)
         try:
@@ -188,7 +191,7 @@ class _Header:
         """Raise with the line of `key` in `node`, or the line where `node` starts."""
         raise DatasetError(f"{self.path}:{line_of(self._text, self.root, node, key)}: {message}")
 
-    def get(self, node: dict[str, Any], key: str, kind: type, what: str) -> Any:
+    def get(self, node: dict[str, Any], key: str, kind: type, what: str) -> Any:  # noqa: ANN401  # kind says which
         if not isinstance(node.get(key), kind) or not node[key]:
             self.fail(
                 node, key, f"{what} needs {key!r}, a {'text' if kind is str else kind.__name__}"
@@ -253,11 +256,11 @@ def _constants(header: _Header, taken: dict[str, Column]) -> dict[str, Any]:
     return constants
 
 
-def _constant(name: str, value: Any) -> Column:
+def _constant(name: str, value: object) -> Column:
     return Column(name, "string" if isinstance(value, str) else "number")
 
 
-def _value(text: str, column: Column, place: str) -> Any:
+def _value(text: str, column: Column, place: str) -> str | int | float | None:
     if text == "":
         return None
     if column.type == "string":
@@ -293,7 +296,10 @@ def _rows(
             place = f"{path}:{reader.line_num}"
             if len(cells) != len(names):
                 raise DatasetError(f"{place}: {len(cells)} values for {len(names)} columns")
-            row = {name: _value(text, columns[name], place) for name, text in zip(names, cells)}
+            row = {
+                name: _value(text, columns[name], place)
+                for name, text in zip(names, cells, strict=False)
+            }
             identity = tuple(row[name] for name in key)
             if None in identity:
                 raise DatasetError(
@@ -302,7 +308,7 @@ def _rows(
             if identity in seen:
                 raise DatasetError(
                     f"{place}: repeats the primaryKey of line {seen[identity]} "
-                    f"({', '.join(f'{name} {part}' for name, part in zip(key, identity))})"
+                    f"({_position(key, identity)})"
                 )
             seen[identity] = reader.line_num
             yield place, row
@@ -339,7 +345,8 @@ def _table(
 
 
 def load(folder: Path) -> Table:
-    """Read and check one dataset. Rows that the writer averaged itself (seed `mean`) are left out."""
+    """Read and check one dataset.
+    Rows that the writer averaged itself (seed `mean`) are left out."""
     header = _Header(Path(folder) / HEADER)
     root = header.root
     if root.get("format_version") != VERSION:

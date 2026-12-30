@@ -32,7 +32,7 @@ state = State()
 @app.callback()
 def _main(
     logs: Path = typer.Option(None, "--logs", help="Directory with logs/<run>/ (env WMVIZ_LOGS)"),
-):
+) -> None:
     state.logs = Path(logs or os.environ.get("WMVIZ_LOGS", "logs"))
 
 
@@ -48,7 +48,7 @@ def _index(run: str) -> Index:
         _fail(str(e))
 
 
-def _fmt(v, nd=3):
+def _fmt(v: object, nd: int = 3) -> str:
     if v is None:
         return ""
     if isinstance(v, float):
@@ -56,7 +56,15 @@ def _fmt(v, nd=3):
     return str(v)
 
 
-def _filters(phase, actor, after_step, before_step, success, min_cells, layout) -> Filters:
+def _filters(
+    phase: str | None,
+    actor: str | None,
+    after_step: int | None,
+    before_step: int | None,
+    success: bool | None,
+    min_cells: int | None,
+    layout: str | None,
+) -> Filters:
     return Filters(
         phase=phase,
         actor=actor,
@@ -79,7 +87,7 @@ _LAYOUT = typer.Option(None, "--layout", help="layout-hash prefix or seed:<n>")
 
 
 @app.command()
-def runs():
+def runs() -> None:
     """Runs under --logs that contain traces."""
     found = find_runs(state.logs) if state.logs.exists() else []
     if not found:
@@ -122,7 +130,7 @@ def list_cmd(
     sort: str = typer.Option("episode_id", "--sort", help=", ".join(SORT_KEYS)),
     asc: bool = typer.Option(False, "--asc"),
     limit: int = typer.Option(50, "--limit"),
-):
+) -> None:
     """Episodes of RUN as a table."""
     idx = _index(run)
     try:
@@ -189,7 +197,7 @@ def pick_cmd(
     first_key: bool = typer.Option(False, "--first-key"),
     at_step: int | None = typer.Option(None, "--at-step"),
     latest: bool = typer.Option(False, "--latest"),
-):
+) -> None:
     """Resolve one episode and print its reference (for $(...) in shells)."""
     selector = _chosen_selector(
         best_return, most_cells, first_success, first_door, first_key, at_step, latest
@@ -207,7 +215,8 @@ def pick_cmd(
 
 
 def _pick(idx: Index, filters: Filters, selector: str, at_step: int | None = None) -> IndexRow:
-    """Filter `idx.rows`, apply one selector. Bad filter/selector values exit 2; no match exits 1 with a hint."""
+    """Filter `idx.rows`, apply one selector. Bad filter/selector values exit 2; no match exits 1
+    with a hint."""
     try:
         rows = apply_filters(idx.rows, filters)
     except ValueError as e:
@@ -260,10 +269,17 @@ _LATEST = typer.Option(False, "--latest")
 
 
 def _chosen_selector(
-    best_return, most_cells, first_success, first_door, first_key, at_step, latest
+    best_return: bool,
+    most_cells: bool,
+    first_success: bool,
+    first_door: bool,
+    first_key: bool,
+    at_step: int | None,
+    latest: bool,
 ) -> str | None:
-    """The one selector flag that is set, by its `SELECTORS` name (`at_step` counts when not None); None if
-    no selector was given. More than one exits 2 — callers decide what "none" means for them."""
+    """The one selector flag that is set, by its `SELECTORS` name (`at_step` counts when not None);
+    None if no selector was given. More than one exits 2 — callers decide what "none" means for
+    them."""
     chosen = [
         name
         for name, on in zip(
@@ -277,12 +293,14 @@ def _chosen_selector(
                 at_step is not None,
                 latest,
             ),
+            strict=False,
         )
         if on
     ]
     if len(chosen) > 1:
         _fail(
-            f"give exactly one selector, not {len(chosen)} ({', '.join('--' + c for c in chosen)}): {_SELECTOR_FLAGS}",
+            f"give exactly one selector, not {len(chosen)} "
+            f"({', '.join('--' + c for c in chosen)}): {_SELECTOR_FLAGS}",
             2,
         )
     return chosen[0] if chosen else None
@@ -291,13 +309,13 @@ def _chosen_selector(
 def _target(
     target: str,
     filters: Filters,
-    best_return,
-    most_cells,
-    first_success,
-    first_door,
-    first_key,
-    at_step,
-    latest,
+    best_return: bool,
+    most_cells: bool,
+    first_success: bool,
+    first_door: bool,
+    first_key: bool,
+    at_step: int | None,
+    latest: bool,
 ) -> tuple[Index, IndexRow, Episode]:
     """`<run>/ep000123` → that episode; `<run>` + exactly one selector → picked episode."""
     selector = _chosen_selector(
@@ -312,7 +330,8 @@ def _target(
             _fail(e.args[0] if isinstance(e, KeyError) and e.args else str(e))
     if selector is None:
         _fail(
-            f"TARGET is a run name: give exactly one selector ({_SELECTOR_FLAGS}) or pass <run>/ep000123",
+            f"TARGET is a run name: give exactly one selector ({_SELECTOR_FLAGS}) "
+            "or pass <run>/ep000123",
             2,
         )
     idx = _index(target)
@@ -327,7 +346,8 @@ def _parse_res(s: str) -> tuple[int, int]:
         _fail(f"--res must look like 1920x1080, got {s!r}", 2)
     if w <= 0 or h <= 0 or w % 2 or h % 2:
         _fail(
-            f"--res width and height must be positive and even (libx264 needs even dimensions), got {s!r}",
+            "--res width and height must be positive and even (libx264 needs even dimensions), "
+            f"got {s!r}",
             2,
         )
     return w, h
@@ -338,29 +358,29 @@ def _default_out(idx: Index, row: IndexRow, suffix: str) -> Path:
 
 
 def _render_options(
-    idx,
-    row,
-    out,
+    idx: Index,
+    row: IndexRow,
+    out: Path | None,
     *,
-    engine,
-    samples,
-    res,
-    preview,
-    camera,
-    assets,
-    fps,
-    frames_per_step,
-    discrete,
-    trail,
-    heatmap,
-    hud,
-    still,
-    save_blend,
-    no_render,
-    dream_layout,
+    engine: str,
+    samples: int,
+    res: str,
+    preview: bool,
+    camera: str,
+    assets: Path | None,
+    fps: int,
+    frames_per_step: int,
+    discrete: bool,
+    trail: bool,
+    heatmap: bool,
+    hud: bool,
+    still: int | None,
+    save_blend: Path | None,
+    no_render: bool,
+    dream_layout: str,
 ) -> dict[str, Any]:
-    """Validated `RenderConfig` kwargs (bad values exit 2). Imports nothing that needs bpy, so argument errors
-    are reported independently of the Blender check."""
+    """Validated `RenderConfig` kwargs (bad values exit 2). Imports nothing that needs bpy, so
+    argument errors are reported independently of the Blender check."""
     cams = tuple(c.strip() for c in camera.split(",") if c.strip())
     if not cams:
         _fail("--camera needs at least one preset (topdown, follow, fpv, orbit, iso)", 2)
@@ -387,7 +407,7 @@ def _render_options(
     )
 
 
-def _need_bpy():
+def _need_bpy() -> None:
     try:
         import bpy  # noqa: F401
     except ImportError:
@@ -435,8 +455,8 @@ def render(
     no_render: bool = typer.Option(False, "--no-render", help="stop after --save-blend (GUI path)"),
     assets: Path | None = typer.Option(None, "--assets", help="asset library .blend"),
     dream_layout: str = typer.Option("pip", "--dream-layout", help="pip | split (dream episodes)"),
-):
-    """Render one episode as a Blender animation (or a still) — TARGET is <run>/ep000123 or <run> + one selector."""
+) -> None:
+    """Render one episode as a Blender animation (or a still) — TARGET is <run>/ep000123 or <run> + one selector."""  # noqa: E501  # typer keeps a line break in the command list
     _need_bpy()
     idx, row, ep = _target(
         target,
@@ -489,12 +509,14 @@ def _report(work: Callable[[], dict[str, Any]]) -> None:
         result = work()
     except (DatasetError, FigureError, OSError) as e:
         typer.echo(f"error: {e}", err=True)
-        raise typer.Exit(2 if isinstance(e, FigureError) else 1)
+        raise typer.Exit(2 if isinstance(e, FigureError) else 1) from None
     typer.echo(json.dumps(result, indent=1, ensure_ascii=False))
 
 
 @app.command()
-def check(folder: Path = typer.Argument(..., exists=True, file_okay=False, help="dataset folder")):
+def check(
+    folder: Path = typer.Argument(..., exists=True, file_okay=False, help="dataset folder"),
+) -> None:
     """Validate a dataset folder and list its columns and values as JSON."""
     from .dataset import describe
 
@@ -509,7 +531,7 @@ def draw(
     out: Path | None = typer.Option(
         None, "--out", help="image, default FIGURE with the suffix .png"
     ),
-):
+) -> None:
     """Draw the figure that a figure file describes and print the image path as JSON."""
     from .figure import draw as draw_figure
 
@@ -517,7 +539,9 @@ def draw(
 
 
 @app.command()
-def show(ref: str, png: Path | None = typer.Option(None, "--png", help="also write a PNG preview")):
+def show(
+    ref: str, png: Path | None = typer.Option(None, "--png", help="also write a PNG preview")
+) -> None:
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
     from .preview import ascii_map, save_png
 
@@ -528,14 +552,16 @@ def show(ref: str, png: Path | None = typer.Option(None, "--png", help="also wri
         _fail(msg)
     m = ep.meta
     console.print(
-        f"[bold]{row.ref(idx.run_name)}[/bold]  {m.get('env_id')}  phase={row.phase} actor={row.actor}"
+        f"[bold]{row.ref(idx.run_name)}[/bold]  {m.get('env_id')}  "
+        f"phase={row.phase} actor={row.actor}"
         f" seed={_fmt(row.seed)}  steps {row.start_step}→{row.end_step}"
     )
+    coverage = "" if row.coverage_pct is None else f"{100 * row.coverage_pct:.0f}%"
     console.print(
         f"length={row.length} return={_fmt(row.ret)} success={row.success} "
-        f"cells={row.unique_cells} coverage={'' if row.coverage_pct is None else f'{100 * row.coverage_pct:.0f}%'} "
-        f"key@{_fmt(row.first_key_step)} door@{_fmt(row.first_door_step)} goal@{_fmt(row.first_goal_step)} "
-        f"rooms={_fmt(row.rooms_visited)} layout={row.layout_hash}"
+        f"cells={row.unique_cells} coverage={coverage} "
+        f"key@{_fmt(row.first_key_step)} door@{_fmt(row.first_door_step)} "
+        f"goal@{_fmt(row.first_goal_step)} rooms={_fmt(row.rooms_visited)} layout={row.layout_hash}"
     )
     console.print(ascii_map(ep))
     console.print("[dim]# wall  D door  K key  G goal  S start  E end  digits = visits[/dim]")

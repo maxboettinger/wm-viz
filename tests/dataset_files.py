@@ -49,13 +49,15 @@ def dataset(folder, rows, key, cells=None, cells_key=("x", "y"), **header):
 
 
 def curve_rows(methods=("none", "rnd"), steps=(0, 100, 200), seeds=("0", "1", "2")):
-    """Return of seed s at step t is `t/100 * (method index + 1) + s`, plus the writer's own mean rows."""
+    """Return of seed s at step t is `t/100 * (method index + 1) + s`, plus the writer's own mean
+    rows."""
     rows = []
     for number, arm in enumerate(methods, start=1):
         for step in steps:
             values = [step / 100 * number + int(seed) for seed in seeds]
             rows += [
-                {"arm": arm, "step": step, "seed": s, "return": v} for s, v in zip(seeds, values)
+                {"arm": arm, "step": step, "seed": s, "return": v}
+                for s, v in zip(seeds, values, strict=False)
             ]
             rows.append(
                 {"arm": arm, "step": step, "seed": "mean", "return": sum(values) / len(values)}
@@ -84,7 +86,8 @@ def cells():
 
 
 def map_rows(steps=None):
-    """Two seeds. A cell is visited while `x <= reach`, so every map has empty cells on its right."""
+    """Two seeds.
+    A cell is visited while `x <= reach`, so every map has empty cells on its right."""
     rows = []
     for arm, listed in (steps or {"none": (100, 200), "rnd": (100, 300)}).items():
         for step in listed:

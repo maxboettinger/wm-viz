@@ -262,7 +262,7 @@ def test_door_panel_origin_is_hinge_and_key_has_colour():
     reset_scene()
     ep = _first_episode("doorkey6x6")
     sc = build_scene(ep.layout)
-    ((cell, (frame, panel)),) = sc.doors.items()
+    ((cell, (_frame, panel)),) = sc.doors.items()
     cx, cy, _ = cell_center(*cell)
     # hinge sits on the cell edge, not the cell centre
     assert abs(panel.location.x - cx) == pytest.approx(0.4, abs=0.11) or abs(

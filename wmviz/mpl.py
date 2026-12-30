@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
@@ -11,7 +12,7 @@ from .grid import COLOR_RGB, DIR_VEC
 from .trace.reader import Layout
 
 
-def new_axes(layout: Layout, cell_px: int = 32):
+def new_axes(layout: Layout, cell_px: int = 32) -> tuple[Figure, Axes]:
     W, H = layout.width, layout.height
     fig = Figure(figsize=(W * cell_px / 100, H * cell_px / 100), dpi=100)
     ax = fig.add_subplot()
@@ -23,7 +24,7 @@ def new_axes(layout: Layout, cell_px: int = 32):
     return fig, ax
 
 
-def draw_layout(ax, layout: Layout) -> None:
+def draw_layout(ax: Axes, layout: Layout) -> None:
     for x, y in layout.walls:
         ax.add_patch(Rectangle((x, y), 1, 1, color=(0.35, 0.35, 0.35)))
     for (x, y), col in layout.doors.items():
@@ -36,7 +37,7 @@ def draw_layout(ax, layout: Layout) -> None:
         ax.add_patch(Rectangle((x, y), 1, 1, color=(0.95, 0.4, 0.1)))
 
 
-def draw_trail(ax, pos: np.ndarray, lw: float) -> None:
+def draw_trail(ax: Axes, pos: np.ndarray, lw: float) -> None:
     pts = np.asarray(pos, dtype=float) + 0.5
     if len(pts) > 1:
         segs = np.stack([pts[:-1], pts[1:]], axis=1)
@@ -46,7 +47,7 @@ def draw_trail(ax, pos: np.ndarray, lw: float) -> None:
     ax.plot(*pts[0], "o", color="white", mec="k", ms=8)
 
 
-def draw_agent(ax, pos, direction: int) -> None:
+def draw_agent(ax: Axes, pos: np.ndarray, direction: int) -> None:
     x, y = float(pos[0]) + 0.5, float(pos[1]) + 0.5
     dx, dy = DIR_VEC[int(direction)]
     ax.plot(x, y, "s", color="black", mec="w", ms=9)

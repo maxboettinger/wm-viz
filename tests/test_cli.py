@@ -192,7 +192,8 @@ def test_render_default_camera_is_fpv_for_dream_episodes(logs_dir, monkeypatch):
 
 
 def test_render_option_validation_exits_2(logs_dir, tmp_path, monkeypatch):
-    """Argument errors exit 2 and never write anything (bpy itself is checked first; stubbed out here)."""
+    """Argument errors exit 2 and never write anything.
+    bpy itself is checked first and is stubbed out here."""
     monkeypatch.setattr(wmviz.cli, "_need_bpy", lambda: None)
     ref = "p2e-doorkey6x6-s0/ep000001"
     blend = str(tmp_path / "x.blend")

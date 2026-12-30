@@ -55,7 +55,7 @@ def test_no_render_saves_blend_only(tmp_path):
 
 
 def test_short_animation_resumes_and_writes_mp4(tmp_path):
-    ep, row = _ep()
+    ep, _row = _ep()
     # 2 frames per step, only the first 3 steps: keep the smoke test under ~10 s
     cfg = RenderConfig(out=tmp_path / "ep.mp4", res=(160, 90), frames_per_step=2, samples=4)
     frames = list(range(1, 1 + 3 * 2))
@@ -98,7 +98,8 @@ def test_resume_wipes_frames_of_a_different_config(tmp_path):
 
 
 def test_render_frames_ignores_tmp_and_empty_files(tmp_path):
-    """A `.tmp.png` (killed mid-write) never becomes the final frame and a 0-byte PNG is re-rendered."""
+    """A `.tmp.png` (killed mid-write) never becomes the final frame and a 0-byte PNG is
+    re-rendered."""
     ep, _ = _ep()
     cfg = RenderConfig(out=tmp_path / "ep.mp4", res=(160, 90), frames_per_step=2, samples=4)
     build(ep, cfg)

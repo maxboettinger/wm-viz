@@ -161,7 +161,8 @@ class TraceBuilder:
 
 @pytest.fixture
 def run_dir(tmp_path):
-    """A synthetic run with 7 episodes covering the selector cases (the last one is a dream episode)."""
+    """A synthetic run with 7 episodes covering the selector cases (the last one is a dream
+    episode)."""
     b = TraceBuilder(tmp_path / "logs" / "p2e-doorkey6x6-s0")
     b.add(phase="train_explorer", actor="explorer", start_step=0, T=6)
     b.add(phase="train_task", actor="task", start_step=24, T=6, first_door=3)

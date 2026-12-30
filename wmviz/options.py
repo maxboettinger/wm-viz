@@ -1,4 +1,5 @@
-"""Turns the tables of a figure file into typed options. An unknown, missing or ill-typed entry is an error."""
+"""Turns the tables of a figure file into typed options.
+An unknown, missing or ill-typed entry is an error."""
 
 from __future__ import annotations
 
@@ -63,7 +64,7 @@ def parse[T: DataclassInstance](cls: type[T], entries: dict[str, Any], place: st
     )
 
 
-def _value(value: Any, hint: Any, place: str) -> Any:
+def _value(value: Any, hint: Any, place: str) -> Any:  # noqa: ANN401  # any TOML value and hint
     origin, args = get_origin(hint), get_args(hint)
     if origin is UnionType:
         for arg in args:

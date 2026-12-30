@@ -145,14 +145,16 @@ def test_styles_and_empty_methods_in_the_legend(tmp_path):
     assert legend(fig) == ["DEIR 0/3", "RND 3/3", "none"]
     rnd = lines(fig.axes[0], "RND 3/3")
     assert rnd.get_color() == "#112233" and rnd.get_marker() == "s"
-    # matplotlib hides dash patterns behind a private attribute, so compare with a line that has the same one
+    # matplotlib hides dash patterns behind a private attribute, so compare with a line that has the
+    # same one
     assert rnd._unscaled_dash_pattern == (0, (4, 2, 1, 2))
     assert to_rgba(lines(fig.axes[0], "none").get_color()) != to_rgba("#112233")
 
 
 def drawn_boxes(monkeypatch, path, artists):
-    """Where the artists end up in the saved image. `savefig` moves things when it widens the page for the
-    title, so boxes measured before or after it prove nothing. The last draw is the one that is saved."""
+    """Where the artists end up in the saved image. `savefig` moves things when it widens the page
+    for the title, so boxes measured before or after it prove nothing. The last draw is the one that
+    is saved."""
     fig = build(path)
     boxes = {}
     for name, artist in artists(fig).items():

@@ -23,19 +23,19 @@ _VIRIDIS = [(0.27, 0.0, 0.33), (0.13, 0.57, 0.55), (0.99, 0.9, 0.14)]
 _HEAT = [(0.0, 0.0, 0.0), (0.85, 0.1, 0.05), (1.0, 0.9, 0.2)]
 
 
-def _ramp(stops, u: float):
+def _ramp(stops: list[tuple[float, float, float]], u: float) -> tuple[float, ...]:
     u = min(max(float(u), 0.0), 1.0) * (len(stops) - 1)
     i = min(int(u), len(stops) - 2)
     f = u - i
     a, b = stops[i], stops[i + 1]
-    return tuple(round(a[k] + (b[k] - a[k]) * f, 4) for k in range(3)) + (1.0,)
+    return (*(round(a[k] + (b[k] - a[k]) * f, 4) for k in range(3)), 1.0)
 
 
-def time_color(u: float):
+def time_color(u: float) -> tuple[float, ...]:
     return _ramp(_VIRIDIS, u)
 
 
-def heat_color(u: float):
+def heat_color(u: float) -> tuple[float, ...]:
     return _ramp(_HEAT, u)
 
 
@@ -55,7 +55,7 @@ def add_trail(
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dy)
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z)
-        # a cylinder's axis is local Z; rotation (π/2, 0, yaw) maps Z → (sin yaw, −cos yaw, 0)
+        # a cylinder's axis is local Z; rotation (π/2, 0, yaw) maps Z → (sin yaw, -cos yaw, 0)
         yaw = math.atan2(dx, -dy)
         bpy.ops.mesh.primitive_cylinder_add(
             radius=radius, depth=length, location=mid, rotation=(math.pi / 2, 0.0, yaw), vertices=12

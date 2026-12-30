@@ -59,7 +59,8 @@ def test_real_dream_fixture_loads_and_composites():
     )
     real, model, dreaming = dream_panels(ep, ds)
     assert dreaming and model.shape == real.shape
-    # 216x384 (not 108x192): two pip insets at frac=0.25 do not fit a 108 px tall base, see test_dream.py
+    # 216x384 (not 108x192): two pip insets at frac=0.25 do not fit a 108 px tall base,
+    # see test_dream.py
     out = compose_frame(
         [np.zeros((216, 384, 3), np.uint8)], ep, rows[0], ds, RenderConfig(out=Path("x.mp4"))
     )

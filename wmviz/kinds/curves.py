@@ -71,7 +71,8 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
 def _legend(
     figure: Figure, looks: dict[str, Look], table: Table, options: Options, width: float
 ) -> float:
-    """One legend above all panels. A method that only has quoted numbers is labelled at its points instead.
+    """One legend above all panels.
+    A method that only has quoted numbers is labelled at its points instead.
     Returns the height of the legend in inches."""
     seeded = set(map(str, table.with_seeds(True).distinct(options.line)))
     labelled = set(map(str, table.with_seeds(False).distinct(options.line))) - seeded
@@ -87,7 +88,8 @@ def _legend(
         ),
         1,
     )
-    # `loc="outside ..."` would reserve the space, but it moves when `savefig` widens the page for a title.
+    # `loc="outside ..."` would reserve the space, but it moves when `savefig` widens the page for a
+    # title.
     figure.legend(
         handles=handles,
         loc="upper center",
@@ -161,7 +163,7 @@ def _line(axis: Axes, points: list[tuple[float, Point]], look: Look, thin: bool)
     if thin:
         for seed in dict.fromkeys(seed for _, point in points for seed in point.seeds):
             own = [(x, point.seeds[seed]) for x, point in points if seed in point.seeds]
-            axis.plot(*zip(*own), color=look.colour, ls=look.line, lw=0.8, alpha=0.65)
+            axis.plot(*zip(*own, strict=False), color=look.colour, ls=look.line, lw=0.8, alpha=0.65)
     axis.plot(
         xs,
         [p.mean for _, p in points],
@@ -204,7 +206,8 @@ def _mark(axis: Axes, x: float, point: Point, look: Look) -> None:
 
 
 def _annotate(axis: Axes, x: float, y: float, label: str) -> None:
-    """Write below the point, or above it near the lower edge, and away from the left and right edge."""
+    """Write below the point, or above it near the lower edge, and away from the left and right
+    edge."""
     across, up = axis.transAxes.inverted().transform(axis.transData.transform((x, y)))
     align = "right" if across > 0.8 else "left" if across < 0.2 else "center"
     shift = {"right": 6, "left": -6, "center": 0}[align]

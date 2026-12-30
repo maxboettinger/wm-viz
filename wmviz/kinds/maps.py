@@ -54,7 +54,7 @@ class Options(base.Options):
 class _Sheet:
     """A figure whose axes are placed in inches from the top left corner."""
 
-    def __init__(self, width: float, height: float):
+    def __init__(self, width: float, height: float) -> None:
         self.width, self.height = width, height
         self.figure = Figure(figsize=(width, height))
 
@@ -104,7 +104,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             cells,
             72 * picture,
         )
-    for name, y in zip(looks, tops):
+    for name, y in zip(looks, tops, strict=False):
         label = sheet.axes(head, y, HEAD, height, f"{name} label")
         label.set_facecolor(TINT)
         label.text(
@@ -170,7 +170,7 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     bars = (
         [(None, 0.0, min(total, 2.6))]
         if options.scale == "shared"
-        else [(name, y, height) for name, y in zip(looks, tops)]
+        else [(name, y, height) for name, y in zip(looks, tops, strict=False)]
     )
     for name, y, length in bars:
         norm = norms[name or next(iter(looks))]
@@ -234,8 +234,8 @@ def _steps(table: Table, options: Options, names: list[str]) -> dict[str, list[A
 
 
 def _positions(steps: dict[str, list[Any]], arrow: bool) -> dict[tuple[str, Any], float]:
-    """The place of each map in its row, counted in tiles. Along an arrow a later step is always further
-    right, also between rows, and maps of one row never overlap."""
+    """The place of each map in its row, counted in tiles. Along an arrow a later step is always
+    further right, also between rows, and maps of one row never overlap."""
     if not arrow:
         return {(name, step): float(i) for name, row in steps.items() for i, step in enumerate(row)}
     places: dict[tuple[str, Any], float] = {}
@@ -254,13 +254,15 @@ def _norms(
     steps: dict[str, list[Any]],
     scale: str,
 ) -> dict[str, Normalize | None]:
-    """The colour scale of each method over the maps it shows. None if there is nothing to colour."""
+    """The colour scale of each method over the maps it shows.
+    None if there is nothing to colour."""
     shown = {
         name: [value for step in row for value in means.get((name, step), {}).values() if value]
         for name, row in steps.items()
     }
     if scale == "shared":
-        shown = dict.fromkeys(shown, [v for values in shown.values() for v in values])
+        every = [v for values in shown.values() for v in values]
+        shown = {name: every for name in shown}
     return {
         name: Normalize(min(0, *values), max(0, *values)) if values else None
         for name, values in shown.items()
@@ -268,7 +270,8 @@ def _norms(
 
 
 def _colours(name: str) -> ListedColormap:
-    """The colour map without its palest part, so the smallest value still differs from a blank cell."""
+    """The colour map without its palest part, so the smallest value still differs from a blank
+    cell."""
     if name not in colormaps:
         raise base.FigureError(f"colormap {name!r} is not a matplotlib colour map")
     return ListedColormap(colormaps[name](np.linspace(0.15, 1, 256)))
@@ -352,7 +355,8 @@ def _maze(axis: Axes, cells: Cells, points: float) -> None:
 
 
 def _arrow(axis: Axes, ticks: list[list[tuple[float, str]]], width: float, label: str) -> None:
-    """A time arrow with the steps of the row above on its upper side and of the row below on its lower side."""
+    """A time arrow with the steps of the row above on its upper side and of the row below on its
+    lower side."""
     height = ARROW + PAD
     middle, half = height / 2, 0.08
     axis.set(xlim=(0, width), ylim=(0, height))
@@ -366,7 +370,7 @@ def _arrow(axis: Axes, ticks: list[list[tuple[float, str]]], width: float, label
             lw=0,
         )
     )
-    for side, row in zip((1, -1), ticks):
+    for side, row in zip((1, -1), ticks, strict=False):  # the last arrow may have one row
         for x, text in row:
             axis.plot(
                 [x, x], [middle + side * half, middle + side * (half + 0.05)], color="black", lw=0.8
@@ -395,19 +399,20 @@ def _notes(
     return {(note.row, note.step): wrap(note.text, tile, 8) for note in options.notes}
 
 
-def _step(step: Any, steps: dict[str, list[Any]], column: Column) -> str:
+def _step(step: float | str, steps: dict[str, list[Any]], column: Column) -> str:
     return f"{_short(step, steps)} {column.unit}" if column.unit else str(step)
 
 
-def _short(step: Any, steps: dict[str, list[Any]]) -> str:
+def _short(step: float | str, steps: dict[str, list[Any]]) -> str:
     """1007616 as `1.01M`, with as many digits as it takes to tell all shown steps apart."""
 
-    def text(value: Any, digits: int) -> str:
+    def text(value: float | str, digits: int) -> str:
         if isinstance(value, str):
             return value
         value = float(f"{value:.{digits}g}")  # before the choice of the letter: 999999 is 1M
         size, letter = next(
-            ((s, l) for s, l in ((1e9, "B"), (1e6, "M"), (1e3, "K")) if abs(value) >= s), (1, "")
+            ((s, name) for s, name in ((1e9, "B"), (1e6, "M"), (1e3, "K")) if abs(value) >= s),
+            (1, ""),
         )
         return f"{value / size:.{digits}g}{letter}"
 

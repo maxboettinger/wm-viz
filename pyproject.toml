@@ -42,6 +42,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ANN", "PYI"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
+# A judge file that stays as `ruff format` leaves it, with three long docstrings and strings.
+"tests/test_acceptance.py" = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 # typer reads these calls from the signature, so they are no shared defaults.

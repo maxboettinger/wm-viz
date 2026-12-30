@@ -23,7 +23,7 @@ def test_index_loads_rows_and_types(run_dir):
 
 def test_index_missing_trace_dir_has_clear_error(tmp_path):
     (tmp_path / "norun").mkdir()
-    with pytest.raises(FileNotFoundError, match="trace/index.csv"):
+    with pytest.raises(FileNotFoundError, match=r"trace/index.csv"):
         Index.load(tmp_path / "norun")
 
 

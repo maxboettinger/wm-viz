@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 import bpy
 from mathutils import Matrix
@@ -30,7 +31,7 @@ def frame_step(f: int, cfg: AnimConfig) -> int:
 
 def unwrap_yaws(yaws: Sequence[float]) -> list[float]:
     out = [float(yaws[0])] if len(yaws) else []
-    for a, b in zip(yaws[:-1], yaws[1:]):
+    for a, b in pairwise(yaws):
         d = (float(b) - float(a) + math.pi) % (2 * math.pi) - math.pi  # wrap into [-pi, pi)
         if d == -math.pi:
             d = math.pi
@@ -71,17 +72,20 @@ def _animate_doors(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
         set_interpolation(panel, cfg.discrete)
 
 
-def _nearest_key(sc: SceneObjects, cell: tuple[int, int], on_floor: set[tuple[int, int]]):
+def _nearest_key(
+    sc: SceneObjects, cell: tuple[int, int], on_floor: set[tuple[int, int]]
+) -> tuple[int, int] | None:
     cands = [c for c in sc.keys if c in on_floor]
     if not cands:
         return None
     return min(cands, key=lambda c: abs(c[0] - cell[0]) + abs(c[1] - cell[1]))
 
 
-def _make_carried(sc: SceneObjects, cell: tuple[int, int]):
+def _make_carried(sc: SceneObjects, cell: tuple[int, int]) -> bpy.types.Object:
     src = sc.keys[cell]
     copy = src.copy()
-    copy.animation_data_clear()  # Object.copy() shares the action+slot: our keys would overwrite the floor key's
+    # Object.copy() shares the action+slot: our keys would overwrite the floor key's
+    copy.animation_data_clear()
     copy.data = src.data
     copy.name = "CarriedKey"
     link_only(copy, sc.collections["Agent"])

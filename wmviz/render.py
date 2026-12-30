@@ -1,5 +1,5 @@
-"""Render pipeline (spec §4): load → build_scene → animate → cameras → overlays → frames → post → mp4.
-One episode per call; the scene is factory-reset first. Existing frames are skipped so an
+"""Render pipeline (spec §4): load → build_scene → animate → cameras → overlays → frames → post →
+mp4. One episode per call; the scene is factory-reset first. Existing frames are skipped so an
 interrupted render resumes — but only frames of the same settings: `<out stem>_frames/render.json`
 holds the RenderConfig fingerprint and a mismatching frames directory is wiped first."""
 
@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import imageio.v2 as iio
 import imageio.v3 as iio3
@@ -19,6 +19,12 @@ import numpy as np
 
 from .compose import hstack, hud, pip, split
 from .trace.reader import Episode, IndexRow
+
+if TYPE_CHECKING:
+    import bpy
+
+    from .animate import AnimConfig
+    from .scene.minigrid import SceneObjects
 
 # `.animate` (and everything under `.scene`) imports bpy at module level; import it lazily so
 # RenderConfig, hud_lines, compose_frame and write_mp4 stay usable without Blender (mpl backend).
@@ -48,7 +54,7 @@ class RenderConfig:
     dream_layout: str = "pip"
 
     @property
-    def anim(self):
+    def anim(self) -> AnimConfig:
         from .animate import AnimConfig
 
         return AnimConfig(
@@ -68,7 +74,8 @@ class RenderConfig:
         return self.frames_root() / camera
 
     def fingerprint(self) -> dict[str, Any]:
-        """Everything that changes a rendered PNG (JSON round-trip safe); the key of frame resume."""
+        """Everything that changes a rendered PNG (JSON round-trip safe); the key of frame
+        resume."""
         a = self.anim
         return {
             "resolution": list(self.resolution),
@@ -85,7 +92,8 @@ class RenderConfig:
 
 def prepare_frames_root(cfg: RenderConfig) -> Path:
     """Create `<out stem>_frames/` stamped with `cfg.fingerprint()` (render.json). A root stamped
-    by a different config is deleted first, so resume never reuses frames rendered with other settings."""
+    by a different config is deleted first, so resume never reuses frames rendered with other
+    settings."""
     root = cfg.frames_root()
     stamp = root / "render.json"
     fp = cfg.fingerprint()
@@ -101,8 +109,9 @@ def prepare_frames_root(cfg: RenderConfig) -> Path:
     return root
 
 
-def build(ep: Episode, cfg: RenderConfig):
-    """Reset Blender, build and animate the scene, add every camera. Returns (scene objects, cameras, last frame)."""
+def build(ep: Episode, cfg: RenderConfig) -> tuple[SceneObjects, dict[str, bpy.types.Object], int]:
+    """Reset Blender, build and animate the scene, add every camera.
+    Returns (scene objects, cameras, last frame)."""
     from .animate import animate
     from .cameras import add_camera
     from .overlays import add_heatmap, add_trail
@@ -121,7 +130,7 @@ def build(ep: Episode, cfg: RenderConfig):
     return sc, cams, last
 
 
-def render_frames(cam, frames: Sequence[int], out_dir: Path) -> list[Path]:
+def render_frames(cam: bpy.types.Object, frames: Sequence[int], out_dir: Path) -> list[Path]:
     import bpy
 
     out_dir = Path(out_dir)
@@ -150,8 +159,9 @@ def hud_lines(ep: Episode, row: IndexRow, t: int) -> list[str]:
 
 
 def dream_panels(ep: Episode, t: int) -> tuple[np.ndarray | None, np.ndarray | None, bool]:
-    """(real obs, model view, dreaming?) for state t of a dream episode; model view is None past the stored frames.
-    Model view = posterior reconstruction while t < dream_start, imagined frame from then on."""
+    """(real obs, model view, dreaming?) for state t of a dream episode; model view is None past the
+    stored frames. Model view = posterior reconstruction while t < dream_start, imagined frame from
+    then on."""
     if ep.dream is None or ep.obs is None:
         return None, None, False
     ds = int(ep.dream["dream_start"])
@@ -168,8 +178,8 @@ def dream_panels(ep: Episode, t: int) -> tuple[np.ndarray | None, np.ndarray | N
 def compose_frame(
     images: Sequence[np.ndarray], ep: Episode, row: IndexRow, t: int, cfg: RenderConfig
 ) -> np.ndarray:
-    """Side-by-side cameras → dream-vs-reality panels (dream episodes only; white frame while the model
-    still tracks the real episode, black once it dreams) → HUD."""
+    """Side-by-side cameras → dream-vs-reality panels (dream episodes only; white frame while the
+    model still tracks the real episode, black once it dreams) → HUD."""
     img = images[0] if len(images) == 1 else hstack(images, gap=6)
     real, model, dreaming = dream_panels(ep, t)
     if real is not None:  # a dream episode with observations
@@ -198,13 +208,25 @@ def write_mp4(frames: Iterable[np.ndarray], path: Path, fps: int) -> Path:
     return path
 
 
-def _render_all(ep, row, cfg, cams, frames: Sequence[int]) -> dict[str, list[Path]]:
+def _render_all(
+    ep: Episode,
+    row: IndexRow,
+    cfg: RenderConfig,
+    cams: dict[str, bpy.types.Object],
+    frames: Sequence[int],
+) -> dict[str, list[Path]]:
     """Render every requested frame of every camera to disk (resumable), before any compositing."""
     prepare_frames_root(cfg)
     return {name: render_frames(cam, frames, cfg.frames_dir(name)) for name, cam in cams.items()}
 
 
-def _compose_from_disk(per_cam: dict[str, list[Path]], ep, row, cfg, frames: Sequence[int]):
+def _compose_from_disk(
+    per_cam: dict[str, list[Path]],
+    ep: Episode,
+    row: IndexRow,
+    cfg: RenderConfig,
+    frames: Sequence[int],
+) -> Iterator[np.ndarray]:
     """Lazily composite one frame at a time from already-rendered per-camera PNGs on disk, so a
     caller consuming this generator never holds more than one composited frame in memory."""
     from .animate import frame_step
@@ -214,12 +236,20 @@ def _compose_from_disk(per_cam: dict[str, list[Path]], ep, row, cfg, frames: Seq
         yield compose_frame(imgs, ep, row, frame_step(f, cfg.anim), cfg)
 
 
-def _composited(ep, row, cfg, cams, frames: Sequence[int]):
+def _composited(
+    ep: Episode,
+    row: IndexRow,
+    cfg: RenderConfig,
+    cams: dict[str, bpy.types.Object],
+    frames: Sequence[int],
+) -> Iterator[np.ndarray]:
     per_cam = _render_all(ep, row, cfg, cams, frames)
     return _compose_from_disk(per_cam, ep, row, cfg, frames)
 
 
-def _still_frame(ep: Episode, row: IndexRow, cfg: RenderConfig, cams, step: int) -> np.ndarray:
+def _still_frame(
+    ep: Episode, row: IndexRow, cfg: RenderConfig, cams: dict[str, bpy.types.Object], step: int
+) -> np.ndarray:
     """The composited frame of `step` (clamped to the episode) from an already built scene."""
     from .animate import step_frame
 

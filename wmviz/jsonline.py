@@ -1,4 +1,5 @@
-"""The line of an entry in a JSON text. `json.loads` keeps no positions, so an error walks the text again."""
+"""The line of an entry in a JSON text.
+`json.loads` keeps no positions, so an error walks the text again."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from collections.abc import Iterator
 from typing import Any
 
 
-def line_of(text: str, root: Any, node: dict[str, Any], key: str) -> int:
+def line_of(text: str, root: object, node: dict[str, Any], key: str) -> int:
     """The line of `key` in `node`, or of the start of `node` without that key.
     `root` is `json.loads(text)` and `node` is one of the objects in it."""
     todo: list[tuple[Any, list[str | int]]] = []
@@ -25,7 +26,8 @@ def line_of(text: str, root: Any, node: dict[str, Any], key: str) -> int:
 
 
 def _members(text: str, at: int) -> Iterator[tuple[str | int, int, int]]:
-    """Each member of the object or array at `at`: its name or index, where it starts and where its value does."""
+    """Each member of the object or array at `at`: its name or index, where it starts and where its
+    value does."""
     decode = json.JSONDecoder().raw_decode  # reads one value and returns where it ends
     named = text[at] == "{"
     at, index = _after(text, at + 1), 0
