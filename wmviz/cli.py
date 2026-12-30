@@ -379,8 +379,9 @@ def _render_options(
     no_render: bool,
     dream_layout: str,
 ) -> dict[str, Any]:
-    """Validated `RenderConfig` kwargs (bad values exit 2). Imports nothing that needs bpy, so
-    argument errors are reported independently of the Blender check."""
+    """`RenderConfig` kwargs from the options that need parsing (bad values exit 2). `RenderConfig`
+    checks the values itself. Neither needs bpy, so argument errors are reported independently of
+    the Blender check."""
     cams = tuple(c.strip() for c in camera.split(",") if c.strip())
     if not cams:
         _fail("--camera needs at least one preset (topdown, follow, fpv, orbit, iso)", 2)
@@ -494,9 +495,13 @@ def render(
     from .render import RenderConfig, render_episode
 
     try:
-        result = render_episode(ep, row, RenderConfig(**opts))
+        cfg = RenderConfig(**opts)
     except ValueError as e:
         _fail(str(e), 2)
+    try:
+        result = render_episode(ep, row, cfg)
+    except (ValueError, RuntimeError, OSError) as e:  # bpy and ffmpeg raise the last two
+        _fail(str(e))
     console.print(f"wrote {result}")
 
 

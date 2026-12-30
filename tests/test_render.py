@@ -11,7 +11,18 @@ import pytest
 bpy = pytest.importorskip("bpy")
 pytestmark = pytest.mark.slow
 
-from wmviz.render import RenderConfig, build, render_episode, render_frames, write_mp4  # noqa: E402
+from wmviz import scene  # noqa: E402
+from wmviz.cameras import PRESETS  # noqa: E402
+from wmviz.render import (  # noqa: E402
+    CAMERAS,
+    ENGINES,
+    RenderConfig,
+    build,
+    prepare_frames_root,
+    render_episode,
+    render_frames,
+    write_mp4,
+)
 from wmviz.trace import Episode, Index  # noqa: E402
 
 FIX = Path(__file__).parent / "fixtures"
@@ -28,6 +39,11 @@ def test_render_config_preview_overrides():
     assert cfg.resolution == (960, 540) and cfg.anim.frames_per_step == 3
     assert RenderConfig(out=Path("x.mp4")).resolution == (1920, 1080)
     assert cfg.frames_dir("topdown") == Path("x_frames") / "topdown"
+
+
+def test_render_config_knows_the_names_of_the_blender_modules():
+    """`RenderConfig` checks them without bpy and holds its own copy."""
+    assert CAMERAS == PRESETS and tuple(scene.base.ENGINES) == ENGINES
 
 
 def test_build_creates_cameras_and_frame_range():
@@ -84,17 +100,48 @@ def test_resume_wipes_frames_of_a_different_config(tmp_path):
     old = sorted(cfg.frames_dir("topdown").glob("f*.png"))
     assert [p.name for p in old] == ["f00001.png", "f00003.png"]
     stamp = cfg.frames_root() / "render.json"
-    assert json.loads(stamp.read_text()) == cfg.fingerprint()
+    assert json.loads(stamp.read_text()) == cfg.fingerprint(ep)
     # same config → resume: nothing re-rendered
     mtimes = [p.stat().st_mtime_ns for p in old]
     still_shape(cfg, 1)
     assert [p.stat().st_mtime_ns for p in old] == mtimes
-    # changed resolution → the whole frames root is replaced, new frames have the new size
+    # changed resolution → the old frames are deleted, new frames have the new size
     cfg2 = replace(cfg, res=(320, 180))
     assert still_shape(cfg2, 1) == (180, 320, 3)
     assert not (cfg.frames_dir("topdown") / "f00001.png").exists()
     assert [p.name for p in sorted(cfg2.frames_dir("topdown").glob("f*.png"))] == ["f00003.png"]
-    assert json.loads(stamp.read_text()) == cfg2.fingerprint() != cfg.fingerprint()
+    assert json.loads(stamp.read_text()) == cfg2.fingerprint(ep) != cfg.fingerprint(ep)
+
+
+def test_fingerprint_follows_the_content_of_the_episode_and_the_state_of_the_assets(tmp_path):
+    ep, _ = _ep()
+    copy = tmp_path / "copy.npz"
+    copy.write_bytes(ep.path.read_bytes())
+    lib = tmp_path / "lib.blend"
+    lib.write_bytes(b"one")
+    cfg = RenderConfig(out=tmp_path / "ep.png", assets=lib)
+    before = cfg.fingerprint(ep)
+    assert cfg.fingerprint(replace(ep, path=copy)) == before  # a copied trace still matches
+    copy.write_bytes(b"another episode")
+    assert cfg.fingerprint(replace(ep, path=copy)) != before
+    lib.write_bytes(b"three")
+    assert cfg.fingerprint(ep) != before
+
+
+def test_stale_frames_of_every_camera_are_deleted_and_nothing_else(tmp_path):
+    """Frames, unfinished frames and a cut stamp go. Files that wmviz never writes stay."""
+    ep, _ = _ep()
+    cfg = RenderConfig(out=tmp_path / "ep.mp4")
+    root = cfg.frames_root()
+    stale = [root / c / name for c in CAMERAS for name in ("f00001.png", "f100000.tmp.png")]
+    kept = [root / "topdown" / "first.png", root / "other" / "f00001.png", root / "f00001.png"]
+    for p in stale + kept:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+    (root / "render.json").write_text('{"episode": "12')
+    prepare_frames_root(cfg, ep)
+    assert not any(p.exists() for p in stale) and all(p.exists() for p in kept)
+    assert json.loads((root / "render.json").read_text()) == cfg.fingerprint(ep)
 
 
 def test_render_frames_ignores_tmp_and_empty_files(tmp_path):

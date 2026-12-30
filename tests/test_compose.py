@@ -1,8 +1,11 @@
-"""wmviz/compose.py — PIL/numpy post-processing (no bpy)."""
+"""wmviz/compose.py — PIL/numpy post-processing, and the video of the composed frames (no bpy)."""
 
 import numpy as np
+import pytest
 
+import wmviz.render
 from wmviz.compose import hstack, hud, label, pip, split, to_rgb, upscale, vstack
+from wmviz.render import write_mp4
 
 
 def _img(h, w, v):
@@ -62,6 +65,14 @@ def test_split_upscales_right_and_colours_divider():
     assert (out[:, 90:94] == (0, 0, 255)).all() and (out[:, 94:] == 2).all()
 
 
+def test_split_is_an_even_number_of_pixels_wide():
+    for left_w, divider_px, right_w in ((100, 6, 48), (100, 5, 48), (101, 6, 64)):
+        out = split(_img(100, left_w, 1), _img(64, right_w, 2), divider_px=divider_px)
+        assert out.shape[1] % 2 == 0
+        assert abs(out.shape[1] - (left_w + divider_px + right_w * 100 / 64)) <= 1.5
+        assert (out[:, -1] == 2).all()  # the right picture fills the added column
+
+
 def test_pip_border_px_zero_keeps_inset_pixels():
     inset = np.full((8, 8, 3), 200, dtype=np.uint8)
     out = pip(_img(100, 200, 0), [(inset, "r")], corner="tr", frac=0.2, border_px=0)
@@ -92,3 +103,31 @@ def test_label_offset_scales_with_font_size():
 def test_upscale_and_hud_return_writeable_arrays():
     assert upscale(_img(2, 2, 5), (4, 4)).flags.writeable
     assert hud(_img(20, 20, 0), ["x"]).flags.writeable
+
+
+def test_a_failed_video_keeps_the_earlier_one(tmp_path, monkeypatch):
+    out = write_mp4(iter([_img(16, 16, 9)] * 3), tmp_path / "x.mp4", fps=1)
+    before = out.read_bytes()
+
+    def stops_early():
+        yield _img(16, 16, 1)
+        raise OSError("no frame")
+
+    with pytest.raises(OSError, match="no frame"):
+        write_mp4(stops_early(), out, fps=1)
+    with pytest.raises(RuntimeError, match="no video"):
+        write_mp4(iter([]), out, fps=1)
+    monkeypatch.setattr(wmviz.render, "count_frames_and_secs", lambda _: (2, 2.0))
+    with pytest.raises(RuntimeError, match="2 of 3 frames"):
+        write_mp4(iter([_img(16, 16, 1)] * 3), out, fps=1)
+    assert out.read_bytes() == before and list(tmp_path.iterdir()) == [out]
+
+
+def test_a_video_leaves_every_other_file_beside_it_alone(tmp_path):
+    other = write_mp4(iter([_img(16, 16, 9)] * 3), tmp_path / "demo.tmp.mp4", fps=1)
+    before = other.read_bytes()
+    out = write_mp4(iter([_img(16, 16, 1)] * 2), tmp_path / "demo.mp4", fps=1)
+    assert other.read_bytes() == before
+    with pytest.raises(RuntimeError):
+        write_mp4(iter([]), out, fps=1)
+    assert other.read_bytes() == before and sorted(tmp_path.iterdir()) == [out, other]

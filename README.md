@@ -182,6 +182,10 @@ target — exactly one):
 | `--no-render` | stop after `--save-blend` (needs it) — the GUI path |
 | `--assets PATH` | asset library `.blend`; see [Asset library](#asset-library) |
 
+`--samples`, `--fps` and `--frames-per-step` must be at least 1. `render`
+exits with 2 for a wrong option or a missing `--assets` file, before it
+builds the scene, and with 1 for a failed render or an empty video.
+
 ### Render cost
 
 Measured on Apple Silicon (Metal):
@@ -195,14 +199,16 @@ Measured on Apple Silicon (Metal):
 
 **Resume:** frames render to `<out stem>_frames/<camera>/f00001.png…`
 first, and a completed frame is skipped on the next run — an interrupted
-render (or a re-run with the same settings) only renders what's missing.
-`<out stem>_frames/render.json` fingerprints the settings that change a
-pixel (resolution, engine, samples, frames-per-step, discrete, cameras,
-trail, heatmap, assets); if it doesn't match the current invocation, the
-whole folder is wiped and re-rendered from scratch. Delete the folder
-yourself to force a full re-render. Each frame renders to a `.tmp.png`
-first and is atomically renamed, so a killed render never leaves a
-half-written PNG behind.
+render (or a re-run of the same episode with the same settings) only
+renders what's missing. `<out stem>_frames/render.json` fingerprints what
+changes a pixel: the content of the episode file, the settings (resolution,
+engine, samples, frames-per-step, discrete, cameras, trail, heatmap) and
+the path, size and time of the `--assets` file. If it is missing or doesn't
+match the current invocation, the frames are deleted and rendered again.
+Other files in the folder stay. Delete the folder yourself to force a full
+re-render. Don't run two renders with the same `--out` at the same time.
+Each frame renders to a `.tmp.png` first and is atomically renamed, so a
+killed render never leaves a half-written PNG behind.
 
 ## Asset library
 
@@ -210,9 +216,10 @@ half-written PNG behind.
 own `.blend` file, looked up by name: `Agent`, `Key`, `DoorPanel`,
 `DoorFrame`, `Wall`, `Floor`, `Goal`. Any name not found in the library
 falls back to the procedural version, so a partial library (e.g. just a
-nicer `Agent`) works fine. Library objects are relinked into the scene's
-per-type collections (`Floor`, `Walls`, `Doors`, `Items`, `Agent`) like
-everything else.
+nicer `Agent`) works fine. Objects used more than once are copies that
+share one mesh. Library objects are relinked into the scene's per-type
+collections (`Floor`, `Walls`, `Doors`, `Items`, `Agent`) like everything
+else.
 
 One gotcha: a library `DoorPanel` must have its mesh origin at the hinge
 edge and extend along local **+X** — the scene builder sets its `location`

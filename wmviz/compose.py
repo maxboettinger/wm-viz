@@ -135,6 +135,7 @@ def split(
     left = to_rgb(left)
     h = left.shape[0]
     rw = round(right.shape[1] * h / right.shape[0])
+    rw += (left.shape[1] + divider_px + rw) % 2  # libx264 needs an even width
     right_up = upscale(right, (rw, h))
     bar = _canvas(h, divider_px, divider)
     return hstack([left, bar, right_up], gap=0)
