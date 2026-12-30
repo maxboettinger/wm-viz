@@ -126,7 +126,7 @@ plus the filters and one selector below. `<run>/123` is accepted too.
 |---|---|
 | `--phase P` | belong to phase `P`: `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
 | `--actor A` | were played by actor `A`: `task`, `explorer`, `random` |
-| `--after-step N` / `--before-step N` | started at or after / ended at or before global env step `N` |
+| `--after-step N` / `--before-step N` | started at or after / started at or before global env step `N` |
 | `--success` / `--no-success` | reached the goal / did not |
 | `--min-cells N` | visited at least `N` distinct cells |
 | `--layout HASH` | were played on the layout whose hash starts with `HASH` |
@@ -146,7 +146,7 @@ target — exactly one):
 | `--first-success` | the earliest goal reach |
 | `--first-key` / `--first-door` | the earliest key pickup / door opening |
 | `--at-step N` | the closest start step to `N` |
-| `--latest` | the highest start step |
+| `--latest` | the highest end step (the global env step at which the episode ended) |
 
 ### Output for scripts
 
