@@ -49,10 +49,12 @@ def _fail(msg: str, code: int = 1) -> NoReturn:
 
 
 def _console() -> Console:
-    """For the text form only: rich is not loaded for JSON."""
+    """For the text form only: rich is not loaded for JSON. Recorded values are printed as they
+    are, so rich reads no markup or emoji names in them."""
     from rich.console import Console
 
-    return Console(highlight=False, width=None if sys.stdout.isatty() else 200)
+    width = None if sys.stdout.isatty() else 200
+    return Console(highlight=False, markup=False, emoji=False, width=width)
 
 
 # ── JSON ──────────────────────────────────────────────────────────────────────
@@ -669,11 +671,15 @@ def show(
         shown = {"env_id": m.get("env_id"), "map": ascii_map(ep).splitlines(), "png": written}
         _emit(_entry(idx, row) | shown)
         return
+    from rich.text import Text
+
     console = _console()
     console.print(
-        f"[bold]{row.ref(idx.run_name)}[/bold]  {m.get('env_id')}  "
-        f"phase={row.phase} actor={row.actor}"
-        f" seed={_fmt(row.seed)}  steps {row.start_step}→{row.end_step}"
+        Text.assemble(
+            (row.ref(idx.run_name), "bold"),
+            f"  {m.get('env_id')}  phase={row.phase} actor={row.actor}"
+            f" seed={_fmt(row.seed)}  steps {row.start_step}→{row.end_step}",
+        )
     )
     coverage = "" if row.coverage_pct is None else f"{100 * row.coverage_pct:.0f}%"
     console.print(
@@ -683,6 +689,6 @@ def show(
         f"goal@{_fmt(row.first_goal_step)} rooms={_fmt(row.rooms_visited)} layout={row.layout_hash}"
     )
     console.print(ascii_map(ep))
-    console.print("[dim]# wall  D door  K key  G goal  S start  E end  digits = visits[/dim]")
+    console.print("# wall  D door  K key  G goal  S start  E end  digits = visits", style="dim")
     if png is not None:
         _note(f"wrote {png}")

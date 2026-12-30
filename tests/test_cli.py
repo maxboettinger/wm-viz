@@ -1,3 +1,4 @@
+import json
 import os
 import re
 
@@ -7,6 +8,7 @@ from typer.testing import CliRunner
 
 import wmviz.cli
 import wmviz.render
+from conftest import TraceBuilder
 from wmviz.cli import app
 
 runner = CliRunner()
@@ -325,3 +327,20 @@ def test_runs_lists_the_others_beside_a_run_folder_that_cannot_be_entered(logs_d
     assert r.exit_code == 0, r.exception
     assert "p2e-doorkey6x6-s0" in r.stdout and "locked" in r.stdout
     assert "run locked:" in r.stderr
+
+
+@pytest.mark.parametrize(
+    "args", [("runs",), ("list", "r"), ("show", "r/ep000000")], ids=["runs", "list", "show"]
+)
+def test_the_text_forms_print_recorded_text_as_it_is(tmp_path, args):
+    """A recorded value in square brackets is data, no rich markup."""
+    builder = TraceBuilder(tmp_path / "logs" / "r")
+    builder.add(phase="[/a]", actor=":smile:")
+    episode = builder.run_dir / "trace" / "episodes" / "ep_000000.npz"
+    with np.load(episode) as z:
+        meta = json.loads(str(z["meta"]))
+    _change_arrays(episode, meta=json.dumps(meta | {"env_id": "[/e]", "exploration": "[/x]"}))
+    r = _inv(tmp_path / "logs", *args, "--no-json")
+    assert r.exit_code == 0, r.exception
+    shown = {"runs": ["[/e]", "[/x]"], "list": ["[/a]", ":smile:"], "show": ["[/a]", "[/e]"]}
+    assert all(text in r.stdout for text in shown[args[0]])
