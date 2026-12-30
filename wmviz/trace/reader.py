@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
+# numpy is imported where an episode is read: listing the index must start without it
 if TYPE_CHECKING:
+    import numpy as np
     from numpy.lib.npyio import NpzFile
 
 FORMAT_VERSION = 1
@@ -200,6 +200,8 @@ class Layout:
 
     @classmethod
     def from_grid(cls, grid: np.ndarray, rooms: np.ndarray | None = None) -> Layout:
+        import numpy as np
+
         lay = cls(grid=np.asarray(grid, dtype=np.uint8))
         W, H = lay.width, lay.height
         for x in range(W):
@@ -227,6 +229,8 @@ class Layout:
 def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
     """The arrays and `meta` of one episode file. Whatever fails while they are read raises a
     TraceError that names the file. A missing file raises FileNotFoundError."""
+    import numpy as np
+
     with open(path, "rb") as fh:
         complete = zipfile.is_zipfile(fh)
     if not complete:
@@ -276,6 +280,8 @@ class Episode:
 
     @classmethod
     def load(cls, path: Path | str) -> Episode:
+        import numpy as np
+
         path = Path(path)
         with _open_episode(path) as (z, meta):
             v = meta.get("format_version")
