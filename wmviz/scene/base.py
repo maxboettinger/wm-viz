@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 
 import bpy
@@ -98,17 +99,23 @@ def link_only(obj: bpy.types.Object, collection: bpy.types.Collection) -> None:
     collection.objects.link(obj)
 
 
-def _finish(
-    obj: bpy.types.Object,
+def _new_mesh_object(
     name: str,
+    verts: Sequence[Sequence[float]],
+    faces: Sequence[Sequence[int]],
+    center: Sequence[float],
     material: bpy.types.Material | None,
-    collection: bpy.types.Collection | None,
+    collection: bpy.types.Collection,
 ) -> bpy.types.Object:
-    obj.name = name
+    """Made through bpy.data: a bpy.ops call updates the whole scene, which makes a loop over
+    cells quadratic. `matrix_world` is therefore stale until the next `view_layer.update()`."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
     if material is not None:
-        obj.data.materials.append(material)
-    if collection is not None:
-        link_only(obj, collection)
+        mesh.materials.append(material)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = tuple(center)
+    collection.objects.link(obj)
     return obj
 
 
@@ -117,12 +124,14 @@ def new_box(
     center: Sequence[float],
     dims: Sequence[float],
     material: bpy.types.Material | None,
-    collection: bpy.types.Collection | None,
+    collection: bpy.types.Collection,
 ) -> bpy.types.Object:
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=tuple(center))
-    obj = bpy.context.active_object
+    """A unit cube, scaled to `dims`."""
+    verts = list(product((-0.5, 0.5), repeat=3))
+    faces = [(0, 1, 3, 2), (2, 3, 7, 6), (6, 7, 5, 4), (4, 5, 1, 0), (2, 6, 4, 0), (7, 3, 1, 5)]
+    obj = _new_mesh_object(name, verts, faces, center, material, collection)
     obj.scale = tuple(dims)
-    return _finish(obj, name, material, collection)
+    return obj
 
 
 def new_plane(
@@ -130,10 +139,11 @@ def new_plane(
     center: Sequence[float],
     size: float,
     material: bpy.types.Material | None,
-    collection: bpy.types.Collection | None,
+    collection: bpy.types.Collection,
 ) -> bpy.types.Object:
-    bpy.ops.mesh.primitive_plane_add(size=size, location=tuple(center))
-    return _finish(bpy.context.active_object, name, material, collection)
+    h = size / 2
+    verts = [(-h, -h, 0.0), (h, -h, 0.0), (-h, h, 0.0), (h, h, 0.0)]
+    return _new_mesh_object(name, verts, [(0, 1, 3, 2)], center, material, collection)
 
 
 # ── Materials ─────────────────────────────────────────────────────────────────

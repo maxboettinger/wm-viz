@@ -103,7 +103,7 @@ def _make_agent(style: Style, col: bpy.types.Collection) -> bpy.types.Object:
         col,
     )
     nose.parent = body
-    nose.matrix_parent_inverse = body.matrix_world.inverted()
+    nose.matrix_parent_inverse = body.matrix_basis.inverted()  # matrix_world is still stale
     return body
 
 
@@ -138,10 +138,9 @@ def _make_door_frame(
     H = style.wall_height
     mat = make_color_material(f"DoorFrame-{colour}", (0.3, 0.2, 0.12, 1))
     cx, cy, _ = cell_center(x, y)
-    bpy.ops.object.empty_add(location=(cx, cy, 0))
-    frame = bpy.context.active_object
-    frame.name = f"DoorFrame_{x}_{y}"
-    link_only(frame, col)
+    frame = bpy.data.objects.new(f"DoorFrame_{x}_{y}", None)
+    frame.location = (cx, cy, 0)
+    col.objects.link(frame)
     if axis == "x":  # wall runs along x, passage is along y: posts at x edges
         posts = [(x + 0.05, cy), (x + 0.95, cy)]
         post_dims, lintel_dims = (0.1, 0.15, H), (1.0, 0.15, 0.1)
@@ -155,7 +154,7 @@ def _make_door_frame(
     parts.append(new_box(f"DoorLintel_{x}_{y}", (cx, cy, H - 0.05), lintel_dims, mat, col))
     for p in parts:
         p.parent = frame
-        p.matrix_parent_inverse = frame.matrix_world.inverted()
+        p.matrix_parent_inverse = frame.matrix_basis.inverted()  # matrix_world is still stale
     return frame
 
 

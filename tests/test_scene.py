@@ -76,6 +76,17 @@ def test_new_box_and_collections():
     assert p.dimensions.x == pytest.approx(1.0) and len(col.objects) == 2
 
 
+def test_boxes_and_planes_have_flat_faces_that_point_outwards():
+    reset_scene()
+    col = new_collection("C")
+    box = new_box("b", (0, 0, 0), (1, 1, 1), None, col)
+    plane = new_plane("p", (0, 0, 0), 0.9, None, col)
+    assert len(box.data.polygons) == 6 and len(box.data.edges) == 12
+    assert all(p.normal.dot(p.center) > 0 for p in box.data.polygons)
+    assert [tuple(p.normal) for p in plane.data.polygons] == [(0, 0, 1)]
+    assert not any(p.use_smooth for o in (box, plane) for p in o.data.polygons)
+
+
 def test_link_only_moves_between_collections():
     reset_scene()
     a, b = new_collection("A"), new_collection("B")
