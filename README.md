@@ -66,7 +66,7 @@ wmviz show doorkey6x6/ep000004        # stats + ASCII map
 wmviz show doorkey6x6/ep000004 --png ep4.png
 ```
 
-`runs` and `list` print tables:
+In a terminal, `runs` and `list` print tables:
 
 ```
 $ wmviz runs
@@ -93,7 +93,7 @@ $ wmviz list multiroom-n4s5 --limit 3
 
 ```bash
 wmviz show $(wmviz pick p2e-n6-s0 --best-return --phase eval)
-wmviz show $(wmviz pick p2e-n6-s0 --most-cells --phase coverage_eval --at-step 50000) --png best.png
+wmviz show $(wmviz pick p2e-n6-s0 --most-cells --phase coverage_eval) --png best.png
 ```
 
 Rendering, once `bpy` is installed (`uv sync --extra blender`):
@@ -110,9 +110,9 @@ The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 | Command | What it does |
 |---|---|
 | `wmviz runs` | Lists every run under `--logs` that contains traces, with env, exploration method, episode count and last recorded step |
-| `wmviz list RUN` | Prints the episodes of a run as a table. Accepts the filters below plus `--sort`, `--asc`, `--limit` |
+| `wmviz list RUN` | Lists the episodes of a run. Accepts the filters below plus `--sort`, `--asc`, `--limit` |
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
-| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview |
+| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`) |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
 | `wmviz check FOLDER` | Validates a dataset folder and prints its columns and values as JSON |
 | `wmviz draw FIGURE` | Draws a figure file, see [Paper figures](#paper-figures). `--out PATH` sets the image and its format |
@@ -126,7 +126,7 @@ plus the filters and one selector below. `<run>/123` is accepted too.
 |---|---|
 | `--phase P` | belong to phase `P`: `train_task`, `train_explorer`, `train_random`, `eval`, `coverage_eval`, `dream` |
 | `--actor A` | were played by actor `A`: `task`, `explorer`, `random` |
-| `--after-step N` / `--before-step N` | started at or after / ended at or before global env step `N` |
+| `--after-step N` / `--before-step N` | started at or after / started at or before global env step `N` |
 | `--success` / `--no-success` | reached the goal / did not |
 | `--min-cells N` | visited at least `N` distinct cells |
 | `--layout HASH` | were played on the layout whose hash starts with `HASH` |
@@ -134,7 +134,7 @@ plus the filters and one selector below. `<run>/123` is accepted too.
 
 **Sorting** (`list`): `--sort return|unique_cells|length|start_step|episode_id|coverage_pct`
 (default `episode_id`, descending; `--asc` flips it; `--limit` caps rows,
-default 50).
+default 50, at least 1).
 
 **Selectors** (`pick`, and `render` in place of a `<run>/ep000123`
 target — exactly one):
@@ -146,7 +146,48 @@ target — exactly one):
 | `--first-success` | the earliest goal reach |
 | `--first-key` / `--first-door` | the earliest key pickup / door opening |
 | `--at-step N` | the closest start step to `N` |
-| `--latest` | the highest start step |
+| `--latest` | the highest end step (the global env step at which the episode ended) |
+
+### Output for scripts
+
+Results go to stdout. Warnings, notices such as `wrote …` and `… 9 more`,
+errors and Blender's log go to stderr.
+
+`runs`, `list`, `show` and `render` print tables or text in a terminal, and
+one JSON document when stdout is not a terminal. `--json` asks for JSON,
+`--no-json` for the text form, for example in `wmviz show REF --no-json | less`.
+`pick` prints the bare reference in both cases, and JSON only with `--json`.
+`check` and `draw` always print JSON.
+
+One thing differs from the usual contract of a machine-readable CLI: error
+messages are plain text on stderr, also when piped, for every command.
+
+```bash
+wmviz list doorkey6x6 | jq -r '.episodes[] | select(.success) | .ref'
+```
+
+| Command | JSON document |
+|---|---|
+| `runs` | `{"runs": [{"run", "env_id", "exploration", "episodes", "last_step", "error"}]}` |
+| `list` | `{"run", "total", "episodes": [episode]}`. `total` counts the matches before `--limit` |
+| `pick --json` | episode |
+| `show` | episode plus `env_id`, `map` (the lines of the ASCII map) and `png` (the path written, or `null`) |
+| `render` | `{"ref", "path"}` |
+
+An episode is `ref` plus the columns of `index.csv`: `episode_id`, `phase`,
+`actor`, `env_slot`, `seed`, `start_step`, `end_step`, `length`, `return`,
+`success`, `unique_cells`, `coverage_pct` (a fraction from 0 to 1),
+`first_key_step`, `first_door_step`, `first_goal_step`, `rooms_visited`,
+`layout_hash` and `file`. An empty column is `null`. For a run that cannot be
+read, `runs` sets `error` to the reason and the other values to `null`.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | ok. `runs` also when some, but not all, runs cannot be read |
+| 1 | no run can be read, no episode matches, a trace or dataset is damaged, or a render or a write failed |
+| 2 | wrong command line: unknown option, wrong value, malformed `<run>/ep000123`, wrong suffix of `--png`, wrong figure file, missing `--assets` file, or `render` without `bpy` |
 
 ### `render` options
 
@@ -184,7 +225,8 @@ target — exactly one):
 
 `--samples`, `--fps` and `--frames-per-step` must be at least 1. `render`
 exits with 2 for a wrong option or a missing `--assets` file, before it
-builds the scene, and with 1 for a failed render or an empty video.
+builds the scene, and with 1 for a failed render or an empty video (see
+[Exit codes](#exit-codes)).
 
 ### Render cost
 
@@ -376,6 +418,12 @@ per episode. Each npz contains a JSON `meta` string and these arrays:
 | `dream_start` | scalar int | Dream episodes only: index of the first imagined state |
 | `recon_frames` | `(dream_start, H, W, 3)` uint8 | Dream episodes only: the world model's posterior reconstructions of states `0..dream_start-1` |
 | `dream_frames` | `(horizon, H, W, 3)` uint8 | Dream episodes only: imagined states from `dream_start` on |
+
+`wm` may still be writing while you read. A last line of `index.csv` without
+a line end is skipped with a warning on stderr. Every other line must parse,
+otherwise the error names the file and the line. A damaged, truncated or
+missing episode file gives an error that names the file, and `runs` still
+lists the other runs.
 
 The format is versioned (`format_version` 1 in `meta`); the reader
 rejects other versions rather than guessing. The writer lives in

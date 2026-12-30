@@ -8,12 +8,19 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
+import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
+# numpy is imported where an episode is read: listing the index must start without it
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.lib.npyio import NpzFile
 
 FORMAT_VERSION = 1
 
@@ -36,6 +43,10 @@ IDX_TO_COLOR = {0: "red", 1: "green", 2: "blue", 3: "purple", 4: "yellow", 5: "g
 _REF = re.compile(r"^(?P<run>[^/]+)/(?:ep)?(?P<id>\d+)$")
 
 
+class TraceError(ValueError):
+    """A trace file that cannot be read. The message names the file."""
+
+
 def parse_ref(ref: str) -> tuple[str, int]:
     m = _REF.match(ref.strip())
     if not m:
@@ -49,8 +60,21 @@ def _opt_int(s: str) -> int | None:
     return int(s) if s not in ("", None) else None
 
 
+def _float(s: str) -> float:
+    value = float(s)
+    if not math.isfinite(value):  # JSON has no nan or inf
+        raise ValueError(f"not a finite number: {s!r}")
+    return value
+
+
 def _opt_float(s: str) -> float | None:
-    return float(s) if s not in ("", None) else None
+    return _float(s) if s not in ("", None) else None
+
+
+def _file_name(s: str) -> str:
+    if "\0" in s:  # no file system takes it
+        raise ValueError(f"NUL byte in the file name {s!r}")
+    return s
 
 
 @dataclass(frozen=True)
@@ -85,7 +109,7 @@ class IndexRow:
             start_step=int(d["start_step"]),
             end_step=int(d["end_step"]),
             length=int(d["length"]),
-            ret=float(d["return"]),
+            ret=_float(d["return"]),
             success=d["success"] in ("1", "True", "true"),
             unique_cells=int(d["unique_cells"]),
             coverage_pct=_opt_float(d["coverage_pct"]),
@@ -94,17 +118,41 @@ class IndexRow:
             first_goal_step=_opt_int(d["first_goal_step"]),
             rooms_visited=_opt_int(d["rooms_visited"]),
             layout_hash=d["layout_hash"],
-            file=d["file"],
+            file=_file_name(d["file"]),
         )
 
     def ref(self, run_name: str) -> str:
         return f"{run_name}/ep{self.episode_id:06d}"
 
 
+def _index_rows(path: Path, data: bytes) -> list[IndexRow]:
+    """The rows of complete CSV lines, one record per line as `wm` writes them. A line that does
+    not parse raises with its number."""
+    names: list[str] = []
+    rows = []
+    for number, line in enumerate(data.splitlines(), start=1):
+        try:
+            fields = next(csv.reader([line.decode("utf-8")], strict=True))
+            if not fields:  # a blank line
+                continue
+            if not names:
+                names = fields
+                continue
+            if len(fields) != len(names):
+                raise ValueError("not as many fields as the header")
+            rows.append(IndexRow.from_csv(dict(zip(names, fields, strict=True))))
+        except KeyError as e:
+            raise TraceError(f"{path}:{number}: no column {e}") from e
+        except (csv.Error, ValueError) as e:  # a decoding error is a ValueError
+            raise TraceError(f"{path}:{number}: {e}") from e
+    return rows
+
+
 @dataclass
 class Index:
     run_dir: Path
     rows: list[IndexRow]
+    incomplete_line: int | None = None  # number of a last line that was skipped
 
     @property
     def run_name(self) -> str:
@@ -114,19 +162,16 @@ class Index:
     def load(cls, run_dir: Path | str) -> Index:
         run_dir = Path(run_dir)
         path = run_dir / "trace" / "index.csv"
-        if not path.exists():
+        try:
+            data = path.read_bytes()
+        except (FileNotFoundError, NotADirectoryError):
             raise FileNotFoundError(
                 f"no trace/index.csv under {run_dir} — was the run recorded with --trace auto?"
-            )
-        with open(path, newline="") as fh:
-            reader = csv.DictReader(fh)
-            rows = []
-            for d in reader:
-                try:
-                    rows.append(IndexRow.from_csv(d))
-                except (KeyError, ValueError) as e:
-                    raise ValueError(f"{path}:{reader.line_num}: {e}") from e
-        return cls(run_dir, rows)
+            ) from None
+        # `wm` appends one line per episode, so a last line without a line end may still grow
+        end = max(data.rfind(b"\n"), data.rfind(b"\r")) + 1
+        incomplete = len(data[:end].splitlines()) + 1 if end < len(data) else None
+        return cls(run_dir, _index_rows(path, data[:end]), incomplete)
 
     def by_id(self, episode_id: int) -> IndexRow:
         for r in self.rows:
@@ -145,9 +190,18 @@ class Index:
         return self.run_dir / "trace" / row.file
 
 
+def _may_be_a_run(path: Path) -> bool:
+    try:  # not `exists`: from Python 3.14 on it is False for a folder that may not be entered
+        (path / "trace" / "index.csv").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass  # listed, so that loading it says why
+    return True
+
+
 def find_runs(logs_dir: Path | str) -> list[Path]:
-    logs_dir = Path(logs_dir)
-    return sorted(p for p in logs_dir.iterdir() if (p / "trace" / "index.csv").exists())
+    return sorted(p for p in Path(logs_dir).iterdir() if _may_be_a_run(p))
 
 
 @dataclass
@@ -170,6 +224,8 @@ class Layout:
 
     @classmethod
     def from_grid(cls, grid: np.ndarray, rooms: np.ndarray | None = None) -> Layout:
+        import numpy as np
+
         lay = cls(grid=np.asarray(grid, dtype=np.uint8))
         W, H = lay.width, lay.height
         for x in range(W):
@@ -191,6 +247,36 @@ class Layout:
                 (int(x), int(y), int(w), int(h)) for x, y, w, h in np.asarray(rooms).reshape(-1, 4)
             ]
         return lay
+
+
+@contextmanager
+def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
+    """The arrays and `meta` of one episode file. Whatever fails while they are read raises a
+    TraceError that names the file. A missing file raises FileNotFoundError."""
+    import numpy as np
+
+    with open(path, "rb") as fh:  # outside the try: a missing file stays a FileNotFoundError
+        try:
+            with np.load(fh) as z:
+                meta = json.loads(str(z["meta"]))
+                if not isinstance(meta, dict):
+                    raise TraceError(f"{path}: damaged episode file, meta is not a JSON object")
+                json.dumps(meta, ensure_ascii=False).encode()  # a lone surrogate cannot be printed
+                yield z, meta
+        except TraceError:
+            raise
+        except Exception as e:  # zipfile, zlib, numpy and json fail on damaged bytes in many ways
+            # numpy says of a file without the zip signature that it holds pickled data
+            reason = f"({type(e).__name__}: {e})"
+            if not zipfile.is_zipfile(fh):
+                reason = "not a complete .npz archive"
+            raise TraceError(f"{path}: damaged episode file, {reason}") from e
+
+
+def read_meta(path: Path | str) -> dict[str, Any]:
+    """The `meta` of one episode file, without its arrays."""
+    with _open_episode(Path(path)) as (_, meta):
+        return meta
 
 
 @dataclass
@@ -220,18 +306,30 @@ class Episode:
 
     @classmethod
     def load(cls, path: Path | str) -> Episode:
+        import numpy as np
+
         path = Path(path)
-        with np.load(path) as z:
-            meta = json.loads(str(z["meta"]))
+        with _open_episode(path) as (z, meta):
             v = meta.get("format_version")
             if v != FORMAT_VERSION:
-                raise ValueError(
+                raise TraceError(
                     f"trace format {v} not supported by wmviz (expects {FORMAT_VERSION}): {path}"
                 )
             if meta.get("env_family") != "minigrid":
-                raise ValueError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
+                raise TraceError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
             files = set(z.files)
             layout = Layout.from_grid(z["layout"], z["rooms"] if "rooms" in files else None)
+            if not (layout.width and layout.height):
+                raise TraceError(f"{path}: damaged episode file, layout has no cells")
+            agent_pos = z["agent_pos"].astype(np.int64)
+            if agent_pos.ndim != 2 or agent_pos.shape[1] != 2 or not len(agent_pos):
+                raise TraceError(
+                    f"{path}: damaged episode file, "
+                    f"agent_pos has shape {agent_pos.shape}, not (n, 2)"
+                )
+            agent_dir = z["agent_dir"].astype(np.int64)
+            if agent_dir.ndim != 1 or not len(agent_dir) or not np.isin(agent_dir, range(4)).all():
+                raise TraceError(f"{path}: damaged episode file, agent_dir is not a list of 0 to 3")
             dream = None
             if "dream_start" in files:
                 dream = {"dream_start": int(z["dream_start"]), "dream_frames": z["dream_frames"]}
@@ -244,8 +342,8 @@ class Episode:
                 rewards=z["rewards"],
                 terminated=bool(z["terminated"]),
                 truncated=bool(z["truncated"]),
-                agent_pos=z["agent_pos"].astype(np.int64),
-                agent_dir=z["agent_dir"].astype(np.int64),
+                agent_pos=agent_pos,
+                agent_dir=agent_dir,
                 carrying=z["carrying"].astype(np.int64),
                 door_pos=z["door_pos"].astype(np.int64),
                 door_open=z["door_open"].astype(bool),

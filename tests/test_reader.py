@@ -5,7 +5,7 @@ import re
 import numpy as np
 import pytest
 
-from wmviz.trace import Episode, Index, Layout, find_runs, parse_ref
+from wmviz.trace import Episode, Index, Layout, TraceError, find_runs, parse_ref, read_meta
 
 
 def test_index_loads_rows_and_types(run_dir):
@@ -93,3 +93,70 @@ def test_parse_ref_forms():
 def test_find_runs(logs_dir):
     (logs_dir / "no-trace-run").mkdir()
     assert [p.name for p in find_runs(logs_dir)] == ["p2e-doorkey6x6-s0"]
+
+
+@pytest.mark.parametrize("ending", [b"\r\n", b"\n"])
+def test_index_keeps_every_line_with_a_line_end(run_dir, ending):
+    index = run_dir / "trace" / "index.csv"
+    index.write_bytes(index.read_bytes().replace(b"\r\n", ending))
+    idx = Index.load(run_dir)
+    assert len(idx.rows) == 7 and idx.incomplete_line is None
+    index.write_bytes(index.read_bytes() + b"7,eval,task")
+    idx = Index.load(run_dir)
+    assert len(idx.rows) == 7 and idx.incomplete_line == 9
+
+
+def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
+    bad = tmp_path / "bad.npz"
+    np.savez(bad, meta=json.dumps({"format_version": 1, "env_family": "minigrid"}))
+    assert read_meta(bad)["env_family"] == "minigrid"
+    with pytest.raises(TraceError, match=re.escape(str(bad))):
+        Episode.load(bad)
+    bad.write_bytes(b"not a zip file")
+    with pytest.raises(TraceError, match=re.escape(f"{bad}: damaged episode file, not a complete")):
+        read_meta(bad)
+    with pytest.raises(FileNotFoundError):
+        Episode.load(tmp_path / "missing.npz")
+
+
+def _append_row(index, **changed):
+    """Append a copy of the last row with some fields replaced, with its line end."""
+    lines = index.read_bytes().splitlines(keepends=True)
+    names = lines[0].decode().strip().split(",")
+    fields = dict(zip(names, lines[-1].decode().strip().split(","), strict=True)) | changed
+    index.write_bytes(b"".join(lines) + (",".join(fields.values()) + "\r\n").encode())
+
+
+@pytest.mark.parametrize("line", [8, 9], ids=["in the middle", "at the end"])
+def test_index_rejects_an_unclosed_quote_and_names_its_line(run_dir, line):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, file='"episodes/ep_000006.npz')
+    if line == 8:  # a sound row follows the damaged one
+        lines = index.read_bytes().splitlines(keepends=True)
+        index.write_bytes(b"".join([*lines[:7], lines[8], lines[7]]))
+    with pytest.raises(TraceError, match=re.escape(f"{index}:{line}:")):
+        Index.load(run_dir)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-Infinity"])
+@pytest.mark.parametrize("column", ["return", "coverage_pct"])
+def test_index_rejects_numbers_that_are_not_finite(run_dir, column, value):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, **{column: value})
+    with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
+        Index.load(run_dir)
+
+
+def test_index_rejects_a_file_name_with_a_nul_byte(run_dir):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, file="episodes/ep\0.npz")
+    with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
+        Index.load(run_dir)
+
+
+def test_index_names_the_damaged_line_behind_a_blank_one(run_dir):
+    index = run_dir / "trace" / "index.csv"
+    header, row = index.read_bytes().splitlines(keepends=True)[:2]
+    index.write_bytes(header + row + b"\r\n" + b"1,eval,task\r\n")
+    with pytest.raises(TraceError, match=re.escape(f"{index}:4:")):
+        Index.load(run_dir)

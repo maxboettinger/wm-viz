@@ -6,7 +6,6 @@ from collections import Counter
 from pathlib import Path
 
 from .grid import COLOR_RGB  # noqa: F401  (re-exported)
-from .mpl import draw_agent, draw_layout, draw_trail, new_axes
 from .trace.reader import Episode
 
 
@@ -43,6 +42,8 @@ def ascii_map(ep: Episode) -> str:
 
 
 def save_png(ep: Episode, out: Path | str, cell_px: int = 32) -> Path:
+    from .mpl import draw_agent, draw_layout, draw_trail, new_axes  # loads matplotlib
+
     fig, ax = new_axes(ep.layout, cell_px)
     draw_layout(ax, ep.layout)
     draw_trail(ax, ep.agent_pos, lw=cell_px * 0.12)

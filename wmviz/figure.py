@@ -70,14 +70,19 @@ def _frame(figure: Figure, title: str | None, footer: str | None) -> None:
             )
 
 
-def draw(path: Path, out: Path | None = None) -> Path:
-    """Write the figure to `out`, or beside the figure file as a PNG.
-    The suffix of `out` sets the format."""
-    out = out or path.with_suffix(".png")
+def check_suffix(out: Path) -> None:
+    """The suffix of a saved image sets its format, so matplotlib must know it."""
     if out.suffix[1:].lower() not in FigureCanvasBase.get_supported_filetypes():
         raise FigureError(
             f"cannot write {out.suffix or 'a file without a suffix'}, use .png, .pdf or .svg"
         )
+
+
+def draw(path: Path, out: Path | None = None) -> Path:
+    """Write the figure to `out`, or beside the figure file as a PNG.
+    The suffix of `out` sets the format."""
+    out = out or path.with_suffix(".png")
+    check_suffix(out)
     figure = build(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.08)
