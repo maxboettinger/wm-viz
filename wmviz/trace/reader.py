@@ -13,7 +13,7 @@ import re
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -129,22 +129,27 @@ def _index_rows(path: Path, data: bytes) -> list[IndexRow]:
     """The rows of complete CSV lines, one record per line as `wm` writes them. A line that does
     not parse raises with its number."""
     names: list[str] = []
+    header = 0  # its line number
     rows = []
     for number, line in enumerate(data.splitlines(), start=1):
         try:
-            fields = next(csv.reader([line.decode("utf-8")], strict=True))
-            if not fields:  # a blank line
+            values = next(csv.reader([line.decode("utf-8")], strict=True))
+            if not values:  # a blank line
                 continue
             if not names:
-                names = fields
+                names, header = values, number
                 continue
-            if len(fields) != len(names):
+            if len(values) != len(names):
                 raise ValueError("not as many fields as the header")
-            rows.append(IndexRow.from_csv(dict(zip(names, fields, strict=True))))
+            rows.append(IndexRow.from_csv(dict(zip(names, values, strict=True))))
         except KeyError as e:
             raise TraceError(f"{path}:{number}: no column {e}") from e
         except (csv.Error, ValueError) as e:  # a decoding error is a ValueError
             raise TraceError(f"{path}:{number}: {e}") from e
+    if names and not rows:  # no row has asked for the columns
+        columns = ("return" if f.name == "ret" else f.name for f in fields(IndexRow))
+        if missing := [name for name in columns if name not in names]:
+            raise TraceError(f"{path}:{header}: no column {', '.join(map(repr, missing))}")
     return rows
 
 
@@ -273,6 +278,46 @@ def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
             raise TraceError(f"{path}: damaged episode file, {reason}") from e
 
 
+def _read_arrays(path: Path, z: NpzFile, meta: dict[str, Any]) -> dict[str, np.ndarray]:
+    """The arrays of the README's format table that the file holds, each with its number of
+    dimensions and a size that fits the episode. None stands for a size any episode may have."""
+    states = z["actions"].size + 1  # before each step and after the last
+    start = int(z["dream_start"].flat[0]) if "dream_start" in z.files else None
+    shapes: dict[str, tuple[int | None, ...]] = {
+        "layout": (None, None, 3),
+        "rooms": (None, 4),
+        "actions": (None,),
+        "rewards": (states - 1,),
+        "terminated": (),
+        "truncated": (),
+        "agent_pos": (states, 2),
+        "agent_dir": (states,),
+        "carrying": (states,),
+        "door_pos": (None, 2),
+        "door_open": (states, z["door_pos"].size // 2),
+        "obs": (states, None, None, None),
+        "dream_start": (),
+        "recon_frames": (start, None, None, None),
+        "dream_frames": (None, None, None, None),
+    }
+    arrays = {}
+    for name, want in shapes.items():
+        if name not in z.files:
+            continue
+        array = arrays[name] = z[name]
+        # `wm` marks observations that are not images, so only their number is fixed
+        if name == "obs" and meta.get("obs_layout") == "native":
+            want = (states, *array.shape[1:])
+        if array.ndim != len(want) or any(
+            n is not None and n != size for n, size in zip(want, array.shape, strict=True)
+        ):
+            raise TraceError(
+                f"{path}: damaged episode file, "
+                f"{name} has shape {array.shape}, not {str(want).replace('None', 'any')}"
+            )
+    return arrays
+
+
 def read_meta(path: Path | str) -> dict[str, Any]:
     """The `meta` of one episode file, without its arrays."""
     with _open_episode(Path(path)) as (_, meta):
@@ -317,37 +362,34 @@ class Episode:
                 )
             if meta.get("env_family") != "minigrid":
                 raise TraceError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
-            files = set(z.files)
-            layout = Layout.from_grid(z["layout"], z["rooms"] if "rooms" in files else None)
+            arrays = _read_arrays(path, z, meta)
+            layout = Layout.from_grid(arrays["layout"], arrays.get("rooms"))
             if not (layout.width and layout.height):
                 raise TraceError(f"{path}: damaged episode file, layout has no cells")
-            agent_pos = z["agent_pos"].astype(np.int64)
-            if agent_pos.ndim != 2 or agent_pos.shape[1] != 2 or not len(agent_pos):
-                raise TraceError(
-                    f"{path}: damaged episode file, "
-                    f"agent_pos has shape {agent_pos.shape}, not (n, 2)"
-                )
-            agent_dir = z["agent_dir"].astype(np.int64)
-            if agent_dir.ndim != 1 or not len(agent_dir) or not np.isin(agent_dir, range(4)).all():
+            agent_dir = arrays["agent_dir"].astype(np.int64)
+            if not np.isin(agent_dir, range(4)).all():
                 raise TraceError(f"{path}: damaged episode file, agent_dir is not a list of 0 to 3")
             dream = None
-            if "dream_start" in files:
-                dream = {"dream_start": int(z["dream_start"]), "dream_frames": z["dream_frames"]}
-                if "recon_frames" in files:
-                    dream["recon_frames"] = z["recon_frames"]
+            if "dream_start" in arrays:
+                dream = {
+                    "dream_start": int(arrays["dream_start"]),
+                    "dream_frames": arrays["dream_frames"],
+                }
+                if "recon_frames" in arrays:
+                    dream["recon_frames"] = arrays["recon_frames"]
             return cls(
                 path=path,
                 meta=meta,
-                actions=z["actions"],
-                rewards=z["rewards"],
-                terminated=bool(z["terminated"]),
-                truncated=bool(z["truncated"]),
-                agent_pos=agent_pos,
+                actions=arrays["actions"],
+                rewards=arrays["rewards"],
+                terminated=bool(arrays["terminated"]),
+                truncated=bool(arrays["truncated"]),
+                agent_pos=arrays["agent_pos"].astype(np.int64),
                 agent_dir=agent_dir,
-                carrying=z["carrying"].astype(np.int64),
-                door_pos=z["door_pos"].astype(np.int64),
-                door_open=z["door_open"].astype(bool),
+                carrying=arrays["carrying"].astype(np.int64),
+                door_pos=arrays["door_pos"].astype(np.int64),
+                door_open=arrays["door_open"].astype(bool),
                 layout=layout,
-                obs=z["obs"] if "obs" in files else None,
+                obs=arrays.get("obs"),
                 dream=dream,
             )

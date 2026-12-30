@@ -106,7 +106,7 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `value` | maps | Column that colours the cells. Required |
 | `row` | maps | Column whose values are the methods. Required |
 | `column` | maps | Column with a map for each value, default `"step"` |
-| `steps` | maps | Table with the list of `column` values to show for a method. A method that is not listed shows all of its values |
+| `steps` | maps | Table with the list of `column` values to show for a method. A method that is not listed shows all of its values. A list holds at least one value, each once, and does not mix text and numbers |
 | `scale` | maps | `"shared"` uses one colour scale by default. `"row"` gives each method a vertical bar. `"column"` gives each column a horizontal bar |
 | `columns` | maps | List of column values in display order, with optional headings and bar labels |
 | `bar_labels` | maps | Table of bar labels by method for `scale = "row"` only |

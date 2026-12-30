@@ -104,8 +104,7 @@ def _columns(
         if entry.bar is not None:
             labels[entry.value] = entry.bar
     # Empty style rows may supply text placeholders alongside numeric steps.
-    remaining = sorted(shown - headings.keys(), key=lambda s: (isinstance(s, str), s))
-    order = [*headings, *remaining]
+    order = [*headings, *sorted(shown - headings.keys(), key=lambda s: (isinstance(s, str), s))]
     return {s: i for i, s in enumerate(order)}, headings, labels
 
 
@@ -299,11 +298,17 @@ def _steps(table: Table, options: Options, names: list[str]) -> dict[str, list[A
     pairs = {(str(row.get(options.row)), row.get(options.column)) for row in table.rows}
     recorded = {name: [step for step in every if (name, step) in pairs] for name in names}
     for name, wanted in options.steps.items():
+        if not wanted:
+            raise base.FigureError(f"steps: {name} is an empty list, leave the row out to show all")
+        if twice := [s for i, s in enumerate(wanted) if s in wanted[:i]]:
+            raise base.FigureError(f"steps: {name} lists {options.column} {twice[0]!r} twice")
         if absent := [step for step in wanted if recorded[name] and step not in recorded[name]]:
             raise DatasetError(
                 f"steps: {name} has no {options.column} {absent[0]}, "
                 f"it has {', '.join(map(str, recorded[name]))}"
             )
+        if len({isinstance(s, str) for s in wanted}) > 1:
+            raise base.FigureError(f"steps: {name} mixes text and numbers: {wanted}")
     return {name: sorted(options.steps.get(name) or recorded[name] or every) for name in names}
 
 

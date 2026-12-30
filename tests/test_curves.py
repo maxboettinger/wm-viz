@@ -225,6 +225,17 @@ def test_bad_axes(tmp_path, entry):
         build(figure(tmp_path, BASE + "[axes]\n" + entry))
 
 
+@pytest.mark.parametrize("table", ["[axes]", "[[panels]]"])
+@pytest.mark.parametrize("name", ["xscale", "yscale"])
+def test_a_wrong_scale_names_the_allowed_values(tmp_path, table, name):
+    from wmviz.options import FigureError
+
+    curves(tmp_path / "data")
+    message = f"option {table.strip('[]')}.{name} must be 'linear' or 'log', got 'other'"
+    with pytest.raises(FigureError, match=message):
+        build(figure(tmp_path, BASE + f'{table}\n{name} = "other"'))
+
+
 def test_fraction_limits_and_clearing_inherited_fields(tmp_path):
     rows = [r | {"coverage": 0.4} for r in curve_rows()]
     dataset(tmp_path / "data", rows, ["arm", "step", "seed"])

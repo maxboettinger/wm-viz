@@ -119,6 +119,65 @@ def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
         Episode.load(tmp_path / "missing.npz")
 
 
+def _changed_episode(run_dir, out, meta_extra=None, **changed):
+    """The dream episode, which holds every array but `rooms`, with some arrays replaced."""
+    idx = Index.load(run_dir)
+    with np.load(idx.path_of(idx.by_id(6))) as z:
+        arrays = {name: z[name] for name in z.files}
+    meta = json.loads(str(arrays["meta"])) | (meta_extra or {})
+    np.savez(out, **arrays | {"meta": json.dumps(meta)} | changed)
+    return out
+
+
+# 6 actions, so 7 states, one door and `dream_start` 2
+@pytest.mark.parametrize(
+    ("name", "shape"),
+    [
+        ("layout", (7, 7)),
+        ("rooms", (4,)),
+        ("rooms", (2, 3)),
+        ("actions", ()),
+        ("actions", (6, 1)),
+        ("rewards", (5,)),
+        ("terminated", (1,)),
+        ("truncated", (6,)),
+        ("agent_pos", (2, 2)),
+        ("agent_dir", (5,)),
+        ("carrying", (8,)),
+        ("door_pos", (2,)),
+        ("door_open", (5, 1)),
+        ("door_open", (7, 3)),
+        ("door_open", (7,)),
+        ("obs", (6, 8, 8, 3)),
+        ("obs", (7, 192)),
+        ("dream_start", (1,)),
+        ("recon_frames", (3, 8, 8, 3)),
+        ("recon_frames", (2, 8, 8)),
+        ("dream_frames", (8, 8, 3)),
+    ],
+    ids=str,
+)
+def test_episode_rejects_an_array_that_does_not_fit(run_dir, tmp_path, name, shape):
+    bad = _changed_episode(run_dir, tmp_path / "bad.npz", **{name: np.zeros(shape, np.uint8)})
+    match = re.escape(f"{bad}: damaged episode file, {name} has shape {shape}")
+    with pytest.raises(TraceError, match=match):
+        Episode.load(bad)
+
+
+def test_episode_accepts_no_doors_and_observations_that_are_not_images(run_dir, tmp_path):
+    good = _changed_episode(
+        run_dir,
+        tmp_path / "good.npz",
+        meta_extra={"obs_layout": "native"},  # the writer's mark for observations stored as is
+        obs=np.zeros((7, 147), np.float32),
+        door_pos=np.zeros((0, 2), np.int16),
+        door_open=np.zeros((7, 0), np.uint8),
+        rooms=np.zeros((2, 4), np.int16),
+    )
+    ep = Episode.load(good)
+    assert ep.obs.shape == (7, 147) and ep.door_open.shape == (7, 0) and len(ep.layout.rooms) == 2
+
+
 def _append_row(index, **changed):
     """Append a copy of the last row with some fields replaced, with its line end."""
     lines = index.read_bytes().splitlines(keepends=True)
@@ -152,6 +211,17 @@ def test_index_rejects_a_file_name_with_a_nul_byte(run_dir):
     _append_row(index, file="episodes/ep\0.npz")
     with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
         Index.load(run_dir)
+
+
+@pytest.mark.parametrize("line_end", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_index_without_rows_still_needs_its_columns(run_dir, line_end):
+    index = run_dir / "trace" / "index.csv"
+    header = index.read_bytes().splitlines()[0]
+    index.write_bytes(("foo,bar,baz" + line_end).encode())
+    with pytest.raises(TraceError, match=re.escape(f"{index}:1: no column 'episode_id'")):
+        Index.load(run_dir)
+    index.write_bytes(header + line_end.encode())
+    assert Index.load(run_dir).rows == []
 
 
 def test_index_names_the_damaged_line_behind_a_blank_one(run_dir):
