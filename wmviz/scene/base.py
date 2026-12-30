@@ -241,11 +241,7 @@ def make_goal_material(style: Style) -> bpy.types.Material:
 
 
 def make_color_material(name: str, rgba: RGBA, emission: float = 0.0) -> bpy.types.Material:
-    """Flat-colour material, idempotent by name: a repeat call returns the existing one
-    unchanged."""
-    existing = bpy.data.materials.get(name)
-    if existing is not None:
-        return existing
+    """A new flat-colour material. Blender numbers the name if it is taken."""
     mat, tree = _new_material(name)
     bsdf = tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = rgba

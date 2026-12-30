@@ -53,20 +53,6 @@ def test_materials_build_without_error():
     assert any(n.bl_idname == "ShaderNodeObjectInfo" for n in floor.node_tree.nodes)
 
 
-def test_make_color_material_is_idempotent_by_name():
-    reset_scene()
-    a = make_color_material("DoorPanel-blue", (0, 0, 1, 1))
-    b = make_color_material("DoorPanel-blue", (1, 0, 0, 1), emission=2.0)
-    assert a is b and a.name == "DoorPanel-blue"
-    assert [m.name for m in bpy.data.materials] == ["DoorPanel-blue"]  # no "DoorPanel-blue.001"
-    assert tuple(a.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value) == (
-        0,
-        0,
-        1,
-        1,
-    )
-
-
 def test_new_box_and_collections():
     reset_scene()
     col = new_collection("Walls")
@@ -191,6 +177,25 @@ def test_a_library_is_opened_once_per_scene(tmp_path):
     sc = build_scene(_first_episode("multiroom-n4s5").layout, assets=lib)
     assert len(sc.walls) > 1 and len({w.name for w in sc.walls}) == len(sc.walls)
     assert [m.name for m in bpy.data.materials if m.name.startswith("LibWall")] == ["LibWall"]
+
+
+def test_a_library_material_does_not_replace_a_procedural_one(tmp_path):
+    """The library holds only a door panel, and its material has the name of the frame's."""
+    reset_scene()
+    lib_mat = make_color_material("DoorFrame-yellow", (1, 0, 1, 1))
+    new_box("DoorPanel", (0, 0, 0), (1, 1, 1), lib_mat, bpy.context.scene.collection)
+    lib = save_blend(tmp_path / "lib.blend")
+    reset_scene()
+    layout = _first_episode("doorkey6x6").layout
+    assert list(layout.doors.values()) == ["yellow"]
+    ((frame, panel),) = build_scene(layout, assets=lib).doors.values()
+
+    def colour(obj):
+        bsdf = obj.data.materials[0].node_tree.nodes["Principled BSDF"]
+        return tuple(bsdf.inputs["Base Color"].default_value)
+
+    assert colour(panel) == (1, 0, 1, 1)
+    assert [colour(post) for post in frame.children] == [pytest.approx((0.3, 0.2, 0.12, 1))] * 3
 
 
 def test_a_missing_library_is_an_error(tmp_path):

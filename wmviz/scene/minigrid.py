@@ -10,7 +10,7 @@ Either way every object is linked into its type's collection (`Floor`, `Walls`,
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -38,6 +38,8 @@ from .base import (
     new_plane,
     plane_mesh,
 )
+
+MaterialMaker = Callable[..., bpy.types.Material]
 
 YAW = {0: 0.0, 1: -math.pi / 2, 2: math.pi, 3: math.pi / 2}
 AGENT_Z = 0.25
@@ -99,9 +101,13 @@ def _make_agent(style: Style, col: bpy.types.Collection) -> bpy.types.Object:
 
 
 def _make_key(
-    name: str, colour: str, center: Sequence[float], col: bpy.types.Collection
+    name: str,
+    colour: str,
+    center: Sequence[float],
+    col: bpy.types.Collection,
+    material: MaterialMaker,
 ) -> bpy.types.Object:
-    mat = make_color_material(f"Key-{colour}", _rgba(colour), emission=0.4)
+    mat = material(f"Key-{colour}", _rgba(colour), emission=0.4)
     bpy.ops.mesh.primitive_cylinder_add(
         radius=0.06, depth=0.45, location=(center[0], center[1], 0.25)
     )
@@ -122,12 +128,17 @@ def _make_key(
 
 
 def _make_door_frame(
-    cell: tuple[int, int], colour: str, axis: str, style: Style, col: bpy.types.Collection
+    cell: tuple[int, int],
+    colour: str,
+    axis: str,
+    style: Style,
+    col: bpy.types.Collection,
+    material: MaterialMaker,
 ) -> bpy.types.Object:
     """Two posts + lintel parented to one empty at the cell centre."""
     x, y = cell
     H = style.wall_height
-    mat = make_color_material(f"DoorFrame-{colour}", (0.3, 0.2, 0.12, 1))
+    mat = material(f"DoorFrame-{colour}", (0.3, 0.2, 0.12, 1))
     cx, cy, _ = cell_center(x, y)
     frame = bpy.data.objects.new(f"DoorFrame_{x}_{y}", None)
     frame.location = (cx, cy, 0)
@@ -150,7 +161,11 @@ def _make_door_frame(
 
 
 def _make_door_panel(
-    cell: tuple[int, int], colour: str, style: Style, col: bpy.types.Collection
+    cell: tuple[int, int],
+    colour: str,
+    style: Style,
+    col: bpy.types.Collection,
+    material: MaterialMaker,
 ) -> bpy.types.Object:
     """Box whose mesh spans x∈[0,1], z∈[0,1] in local space, so its origin is the hinge edge."""
     x, y = cell
@@ -158,7 +173,7 @@ def _make_door_panel(
         f"DoorPanel_{x}_{y}",
         (0, 0, 0),
         (0.8, style.door_thickness, style.wall_height - 0.1),
-        make_color_material(f"DoorPanel-{colour}", _rgba(colour)),
+        material(f"DoorPanel-{colour}", _rgba(colour)),
         col,
     )
     panel.data.transform(Matrix.Translation((0.5, 0.0, 0.5)))
@@ -172,6 +187,7 @@ def _make_door(
     style: Style,
     col: bpy.types.Collection,
     library: dict[str, bpy.types.Object],
+    material: MaterialMaker,
 ) -> tuple[bpy.types.Object, bpy.types.Object]:
     """Frame at the cell centre; panel origin at the hinge post with `rotation_euler.z` = closed
     yaw (opening adds +π/2). Library and procedural objects are placed by the same hinge/yaw."""
@@ -182,11 +198,14 @@ def _make_door(
     else:  # wall runs along y: hinge on the top post, panel points along DIR_VEC[1]
         hinge, yaw = (cx, -(y + 0.1), 0.05), -math.pi / 2
     frame, _ = asset_or(
-        library, "DoorFrame", col, lambda: _make_door_frame(cell, colour, axis, style, col)
+        library,
+        "DoorFrame",
+        col,
+        lambda: _make_door_frame(cell, colour, axis, style, col, material),
     )
     frame.location = (cx, cy, 0.0)
     panel, _ = asset_or(
-        library, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col)
+        library, "DoorPanel", col, lambda: _make_door_panel(cell, colour, style, col, material)
     )
     panel.location = hinge
     panel.rotation_euler = (0.0, 0.0, yaw)
@@ -198,6 +217,8 @@ def build_scene(
 ) -> SceneObjects:
     style = style or Style()
     library = load_assets(assets, ASSET_NAMES)
+    # One material per name and colour. A search by name would find those of the library too.
+    material = cache(make_color_material)
     sc = SceneObjects(style=style)
     for name in ("Floor", "Walls", "Doors", "Items", "Agent"):
         sc.collections[name] = new_collection(name)
@@ -247,7 +268,7 @@ def build_scene(
             sc.floor[cell] = tile
     for cell, colour in layout.doors.items():
         sc.doors[cell] = _make_door(
-            cell, colour, door_axis(layout, cell), style, sc.collections["Doors"], library
+            cell, colour, door_axis(layout, cell), style, sc.collections["Doors"], library, material
         )
     for cell, colour in layout.keys.items():
         key, from_library = asset_or(
@@ -255,7 +276,7 @@ def build_scene(
             "Key",
             sc.collections["Items"],
             lambda c=cell, k=colour: _make_key(
-                f"Key_{c[0]}_{c[1]}", k, cell_center(*c), sc.collections["Items"]
+                f"Key_{c[0]}_{c[1]}", k, cell_center(*c), sc.collections["Items"], material
             ),
         )
         if from_library:  # the procedural key already stands on the floor of its cell
