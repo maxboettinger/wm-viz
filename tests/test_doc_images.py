@@ -1,10 +1,10 @@
-"""Each image in README.md and docs/format.md comes with the command that makes it, and that command
-works. Pixels are not compared, because fonts differ between machines."""
+"""Each image in README.md and the pages under docs/ comes with the command that makes it, and that
+command works. Pixels are not compared, because fonts differ between machines."""
 
-import os
+import posixpath
 import re
 import shlex
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from PIL import Image
@@ -13,7 +13,11 @@ from typer.testing import CliRunner
 from wmviz.cli import app
 
 ROOT = Path(__file__).parent.parent
-PAGES = ("README.md", "docs/format.md")
+PAGES = ("README.md", "docs/format.md", "docs/preview.md")
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
 
 
 def blocks(text, language):
@@ -23,11 +27,11 @@ def blocks(text, language):
 def images():
     """Each image of each page, relative to the repository, with the commands that name it."""
     for page in PAGES:
-        text = (ROOT / page).read_text()
+        text = read(page)
         lines = [line for block in blocks(text, "bash") for line in block.splitlines()]
         commands = [shlex.split(line, comments=True) for line in lines if line.startswith("wmviz ")]
         for link in re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", text):
-            image = os.path.normpath(Path(page).parent / link)
+            image = posixpath.normpath(PurePosixPath(page).parent / link)
             found = [c for c in commands if image in c]
             slow = [pytest.mark.slow] if any("render" in c for c in found) else []
             yield pytest.param(image, found, id=f"{page}:{image}", marks=slow)
@@ -36,7 +40,7 @@ def images():
 IMAGES = list(images())
 
 
-def test_both_pages_show_images():
+def test_every_page_shows_images():
     assert {param.id.split(":")[0] for param in IMAGES} == set(PAGES)
 
 
@@ -61,10 +65,10 @@ def test_figure_files_on_the_pages_are_the_example_files():
         for page in PAGES
         for found in re.findall(
             r"\]\((?:\.\./)?(examples/[\w-]+\.toml)\):\n\n```toml\n(.*?)^```",
-            (ROOT / page).read_text(),
+            read(page),
             re.MULTILINE | re.DOTALL,
         )
     ]
     assert shown
     for name, text in shown:
-        assert text == (ROOT / name).read_text(), name
+        assert text == read(name), name

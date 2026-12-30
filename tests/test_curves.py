@@ -2,6 +2,7 @@
 
 import re
 
+import matplotlib as mpl
 import numpy as np
 import pytest
 from matplotlib.colors import to_rgba
@@ -388,3 +389,10 @@ def test_panel_legends_and_bare_panel_titles_share_one_weight(tmp_path):
     assert paper.get_legend() is None and paper.get_title() == "B"
     assert measured.get_legend().get_title().get_fontweight() == "bold"
     assert paper.title.get_fontweight() == "bold"
+
+
+def test_titles_under_a_figure_legend_keep_the_callers_weight(tmp_path):
+    curves(tmp_path / "data", constants={"env": "A"})
+    with mpl.rc_context({"axes.titleweight": "light"}):
+        (axis,) = build(figure(tmp_path, BASE + 'panel = "env"')).axes
+    assert axis.title.get_fontweight() == "light"

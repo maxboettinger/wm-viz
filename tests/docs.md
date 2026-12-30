@@ -24,7 +24,7 @@ This is the only consumer of `wmviz`'s public API from outside the package itsel
 
 **Acceptance tests of the trace commands and the renderer**: [tests/test_cli_acceptance.py](tests/test_cli_acceptance.py) pins streams, exit codes, JSON and damaged traces. [tests/test_render_acceptance.py](tests/test_render_acceptance.py) pins frame reuse, videos, scene building and option checks.
 
-**Docs and examples**: [tests/test_doc_images.py](tests/test_doc_images.py) runs the command beside every image of the README and the format page, without comparing pixels, and checks that the figure files shown there equal those in [examples/](examples). [tests/test_notebook.py](tests/test_notebook.py) runs `examples/demo.ipynb` with nbclient, and a failing `wmviz` call fails it.
+**Docs and examples**: [tests/test_doc_images.py](tests/test_doc_images.py) runs the command beside every image of the README and the pages under `docs/`, without comparing pixels, and checks that the figure files shown there equal those in [examples/](examples). [tests/test_notebook.py](tests/test_notebook.py) runs `examples/demo.ipynb` with nbclient, and a failing `wmviz` call fails it.
 
 ### Things to Know
 

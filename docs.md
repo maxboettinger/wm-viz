@@ -22,7 +22,7 @@ tests/         contract tests — synthetic writer (mirrors wm's format) + real 
 
 A second, independent part draws paper figures. Any experiment can export a dataset folder in the format of [docs/format.md](docs/format.md), and `wmviz draw` turns a figure file plus datasets into an image ([wmviz/dataset.py](wmviz/dataset.py), [wmviz/figure.py](wmviz/figure.py), [wmviz/kinds/](wmviz/kinds)). It shares no code with the trace reader or the renderer.
 
-[examples/](examples) holds synthetic datasets, figure files and a demo notebook. The images in [docs/images](docs/images) are drawn from them.
+[examples/](examples) holds synthetic datasets, figure files and a demo notebook. The figures in [docs/images](docs/images) are drawn from them, and the previews there from [tests/fixtures](tests/fixtures).
 
 See [wmviz/docs.md](wmviz/docs.md), [wmviz/trace/docs.md](wmviz/trace/docs.md), and [tests/docs.md](tests/docs.md) for each layer's implementation details.
 

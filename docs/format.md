@@ -115,29 +115,7 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `colormap` | maps | Name of a matplotlib colour map, default `"Reds"` |
 | `notes` | maps | List of tables with `row`, `step` and `text`. The text appears below that map |
 
-The images on this page are drawn from the synthetic datasets [examples/curves](../examples/curves) and [examples/maze](../examples/maze). Their numbers are invented and say nothing about RND, NovelD or any other method. Their figure files share the method styles in [examples/style.toml](../examples/style.toml):
-
-```toml
-# Shared by every figure file in this folder.
-[styles.none]
-label = "Control"
-colour = "#4b5563"
-line = ":"
-
-[styles.rnd]
-label = "RND"
-colour = "#0072b2"
-
-[styles.noveld]
-label = "NovelD"
-colour = "#d55e00"
-line = "--"
-
-[styles.deir]
-label = "DEIR"
-```
-
-Run the commands from the repository root.
+The images on this page are drawn from the synthetic datasets [examples/curves](../examples/curves) and [examples/maze](../examples/maze). Their numbers are invented and say nothing about RND, NovelD or any other method. Their figure files share the method styles in [examples/style.toml](../examples/style.toml). Run the commands from the repository root.
 
 ### Curve axes and panel order
 

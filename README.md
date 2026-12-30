@@ -550,19 +550,8 @@ Tests that need `bpy` (scene building, rendering) are marked `slow` and
 skip automatically when `bpy` isn't importable. While you work on something
 else, `uv run pytest -q -m "not slow"` leaves them out.
 
-The images in `docs/images/` are the output of the commands beside them. A test
-runs every command. The `wmviz draw` figures are then reduced to 256 colours to
-keep the files small. After you redraw one, run:
-
-```bash
-uv run python -c '
-from pathlib import Path
-from PIL import Image
-for p in Path("docs/images").glob("*.png"):
-    if not p.name.startswith("preview-"):
-        Image.open(p).convert("RGB").quantize(256, dither=Image.Dither.NONE).save(p, optimize=True)
-'
-```
+The images in `docs/images/` are the output of the commands beside them, and a
+test runs every command.
 
 Note that `MiniGrid-MultiRoom-N4-S5-v0` generates six rooms, not four —
 an upstream naming quirk in `minigrid`, documented in the fixtures README.

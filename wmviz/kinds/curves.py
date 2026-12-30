@@ -147,7 +147,9 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
             row_index = slot // columns
             extra[row_index] = max(extra[row_index], _legend(axis, visible, width, title))
         else:
-            axis.set_title(title, size=10, weight="bold" if local else "normal")
+            axis.set_title(title, size=10)
+            if local:  # as bold as the legend titles beside it
+                axis.title.set_fontweight("bold")
         column = table.columns[metric]
         if column.unit == "fraction" and settings.yscale != "log":
             axis.set_ylim(-0.04, 1.04)
