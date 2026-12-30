@@ -108,6 +108,8 @@ bar = "Mean error"
 ### Preview (package 5)
 
 - The agent is a dark triangle with a white outline that points along the heading and grows with the cell.
+- Max's ruling (2026-12-30): crop the PNG to the layout with all walls intact and one empty cell of
+  margin where available, keeping its original pixel width and scaling the drawing and labels within it.
 - `wmviz show REF --steps START:END` limits the ASCII map and the PNG. Both ends are included and either may
   be missing. Bounds outside the episode are clamped, as `render --still` does. A reversed range exits 2.
 - `--dwell` (needs `--png`) draws a ring around cells where the agent stayed. The width shows the number of

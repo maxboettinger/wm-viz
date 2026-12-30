@@ -1,5 +1,12 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from PIL import Image
+
 from wmviz.preview import ascii_map, save_png
 from wmviz.trace import Episode, Index
+from wmviz.trace.reader import Layout
 
 
 def _ep(run_dir, i):
@@ -41,3 +48,34 @@ def test_reset_only_range(tmp_path):
     assert lines[1][1] == "E"
     assert sum(line.count("E") + line.count("S") for line in lines) == 1
     assert save_png(ep, tmp_path / "reset.png", steps=(None, None)).is_file()
+
+
+def test_png_crops_only_outside_the_layout_and_preserves_width(run_dir, tmp_path):
+    ep = _ep(run_dir, 0)
+    # MiniGrid uses the same empty tile for room floors and the space outside rooms.
+    grid = np.zeros((25, 20, 3), dtype=np.uint8)
+    grid[:, :, 0] = 1
+    grid[8:15, 5:12] = ep.layout.grid
+    layout = Layout.from_grid(grid, np.array([[8, 5, 7, 7]]))
+    offset = np.array([8, 5])
+    ep = replace(
+        ep,
+        layout=layout,
+        agent_pos=ep.agent_pos + offset,
+        door_pos=ep.door_pos + offset,
+    )
+    wall_rows = []
+    for steps in (None, (0, 0), (ep.length, ep.length)):
+        path = save_png(ep, tmp_path / "cropped.png", steps=steps, dwell=True)
+        with Image.open(path) as image:
+            assert image.width == 810
+            wall = np.all(np.asarray(image.convert("RGB")) == 89, axis=-1)
+        columns = np.flatnonzero(wall.sum(axis=0) > 40)
+        # 800 map pixels span seven wall-to-wall cells and one empty cell on each side.
+        assert columns[0] == pytest.approx(5 + 800 / 9, abs=1)
+        assert columns[-1] == pytest.approx(804 - 800 / 9, abs=1)
+        wall_rows.append(np.flatnonzero(wall.sum(axis=1) > 40))
+    assert all(np.array_equal(wall_rows[1] - wall_rows[1][0], rows - rows[0]) for rows in wall_rows)
+    ascii_lines = ascii_map(ep, steps=(0, 0)).splitlines()
+    assert len(ascii_lines) == 20 and all(len(line) == 25 for line in ascii_lines)
+    assert ascii_lines[6][9] == "E"
