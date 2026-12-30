@@ -195,14 +195,16 @@ Measured on Apple Silicon (Metal):
 
 **Resume:** frames render to `<out stem>_frames/<camera>/f00001.png…`
 first, and a completed frame is skipped on the next run — an interrupted
-render (or a re-run with the same settings) only renders what's missing.
-`<out stem>_frames/render.json` fingerprints the settings that change a
-pixel (resolution, engine, samples, frames-per-step, discrete, cameras,
-trail, heatmap, assets); if it doesn't match the current invocation, the
-whole folder is wiped and re-rendered from scratch. Delete the folder
-yourself to force a full re-render. Each frame renders to a `.tmp.png`
-first and is atomically renamed, so a killed render never leaves a
-half-written PNG behind.
+render (or a re-run of the same episode with the same settings) only
+renders what's missing. `<out stem>_frames/render.json` fingerprints what
+changes a pixel: the content of the episode file, the settings (resolution,
+engine, samples, frames-per-step, discrete, cameras, trail, heatmap) and
+the path, size and time of the `--assets` file. If it is missing or doesn't
+match the current invocation, the frames are deleted and rendered again.
+Other files in the folder stay. Delete the folder yourself to force a full
+re-render. Don't run two renders with the same `--out` at the same time.
+Each frame renders to a `.tmp.png` first and is atomically renamed, so a
+killed render never leaves a half-written PNG behind.
 
 ## Asset library
 

@@ -1,13 +1,15 @@
 """Render pipeline (spec §4): load → build_scene → animate → cameras → overlays → frames → post →
 mp4. One episode per call; the scene is factory-reset first. Existing frames are skipped so an
-interrupted render resumes — but only frames of the same settings: `<out stem>_frames/render.json`
-holds the RenderConfig fingerprint and a mismatching frames directory is wiped first."""
+interrupted render resumes, but only frames of the same episode and settings:
+`<out stem>_frames/render.json` holds their fingerprint, and frames without a matching one are
+deleted first."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import shutil
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +33,11 @@ if TYPE_CHECKING:
 
 PREVIEW_RES = (960, 540)
 PREVIEW_FPS_PER_STEP = 3
+
+# The names in `cameras.PRESETS`, which cannot be imported without bpy.
+CAMERAS = ("topdown", "follow", "fpv", "orbit", "iso")
+
+_FRAME_FILE = re.compile(r"f\d{5,}(\.tmp)?\.png")  # what `render_frames` writes
 
 
 @dataclass
@@ -73,11 +80,12 @@ class RenderConfig:
     def frames_dir(self, camera: str) -> Path:
         return self.frames_root() / camera
 
-    def fingerprint(self) -> dict[str, Any]:
+    def fingerprint(self, ep: Episode) -> dict[str, Any]:
         """Everything that changes a rendered PNG (JSON round-trip safe); the key of frame
-        resume."""
+        resume. The episode counts by content, so a copied trace still matches."""
         a = self.anim
         return {
+            "episode": hashlib.sha256(ep.path.read_bytes()).hexdigest(),
             "resolution": list(self.resolution),
             "engine": self.engine,
             "samples": int(self.samples),
@@ -86,24 +94,31 @@ class RenderConfig:
             "cameras": list(self.cameras),
             "trail": bool(self.trail),
             "heatmap": bool(self.heatmap),
-            "assets": None if self.assets is None else str(self.assets),
+            "assets": None if self.assets is None else _file_state(Path(self.assets)),
         }
 
 
-def prepare_frames_root(cfg: RenderConfig) -> Path:
-    """Create `<out stem>_frames/` stamped with `cfg.fingerprint()` (render.json). A root stamped
-    by a different config is deleted first, so resume never reuses frames rendered with other
-    settings."""
+def _file_state(path: Path) -> list[str | int]:
+    stat = path.stat()
+    return [str(path.resolve()), stat.st_size, stat.st_mtime_ns]
+
+
+def prepare_frames_root(cfg: RenderConfig, ep: Episode) -> Path:
+    """Create `<out stem>_frames/` stamped with the fingerprint (render.json). Without a matching
+    stamp the frames in it are of another episode or other settings and are deleted. Only files
+    that `render_frames` writes are deleted, because the folder may hold files of the user."""
     root = cfg.frames_root()
     stamp = root / "render.json"
-    fp = cfg.fingerprint()
-    if stamp.exists():
-        try:
-            old = json.loads(stamp.read_text())
-        except ValueError:
-            old = None
-        if old != fp:
-            shutil.rmtree(root)
+    fp = cfg.fingerprint(ep)
+    try:
+        if json.loads(stamp.read_text()) == fp:
+            return root
+    except (FileNotFoundError, ValueError):
+        pass  # no stamp, or one cut off by a kill
+    for camera in CAMERAS:
+        for frame in (root / camera).glob("f*.png"):
+            if _FRAME_FILE.fullmatch(frame.name):
+                frame.unlink()
     root.mkdir(parents=True, exist_ok=True)
     stamp.write_text(json.dumps(fp, indent=1, sort_keys=True))
     return root
@@ -216,7 +231,7 @@ def _render_all(
     frames: Sequence[int],
 ) -> dict[str, list[Path]]:
     """Render every requested frame of every camera to disk (resumable), before any compositing."""
-    prepare_frames_root(cfg)
+    prepare_frames_root(cfg, ep)
     return {name: render_frames(cam, frames, cfg.frames_dir(name)) for name, cam in cams.items()}
 
 
