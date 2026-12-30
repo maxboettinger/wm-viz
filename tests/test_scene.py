@@ -208,7 +208,8 @@ def test_a_missing_library_is_an_error(tmp_path):
 
 from pathlib import Path  # noqa: E402
 
-from wmviz.scene.minigrid import YAW, SceneObjects, build_scene, cell_center, door_axis, front_cell  # noqa: E402
+from wmviz.grid import front_cell  # noqa: E402
+from wmviz.scene.minigrid import YAW, SceneObjects, build_scene, cell_center, door_axis  # noqa: E402
 from wmviz.trace import Episode, Index  # noqa: E402
 
 FIX = Path(__file__).parent / "fixtures"
@@ -292,7 +293,7 @@ def test_build_scene_object_counts_doorkey():
     assert len(sc.floor) == n_floor and all(
         tuple(o.color[:3]) == (0.0, 0.0, 0.0) for o in sc.floor.values()
     )
-    assert sc.agent.name == "Agent" and sc.agent.children and sc.carried is None
+    assert sc.agent.name == "Agent" and sc.agent.children
     (nose,) = sc.agent.children
     bpy.context.view_layer.update()
     assert nose.matrix_world.translation.x > sc.agent.location.x  # nose points +X at yaw 0

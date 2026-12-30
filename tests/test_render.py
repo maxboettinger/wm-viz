@@ -161,3 +161,20 @@ def test_render_frames_ignores_tmp_and_empty_files(tmp_path):
         "f00001.png",
         "f00002.png",
     ]  # no .tmp.png left behind
+
+
+def test_still_renders_again_when_cached_frames_predate_the_renderer_revision(tmp_path):
+    ep, row = _ep()
+    cfg = RenderConfig(out=tmp_path / "ep.png", res=(160, 90), samples=2, still=0)
+    frame_dir = cfg.frames_dir("topdown")
+    frame_dir.mkdir(parents=True)
+    stale = frame_dir / "f00001.png"
+    iio.imwrite(stale, np.zeros((90, 160, 3), dtype=np.uint8))
+    fingerprint = cfg.fingerprint(ep)
+    fingerprint.pop("renderer_revision", None)
+    (cfg.frames_root() / "render.json").write_text(json.dumps(fingerprint))
+
+    out = render_episode(ep, row, cfg)
+
+    assert iio.imread(out).max() > 0
+    assert iio.imread(stale).max() > 0

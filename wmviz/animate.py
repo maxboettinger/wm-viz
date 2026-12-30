@@ -10,8 +10,10 @@ from itertools import pairwise
 import bpy
 from mathutils import Matrix
 
+from .grid import Cell
 from .scene.base import keyframe_hidden, link_only, set_interpolation
-from .scene.minigrid import AGENT_Z, YAW, SceneObjects, cell_center, front_cell
+from .scene.minigrid import AGENT_Z, YAW, SceneObjects, cell_center
+from .trace.keys import replay_keys
 from .trace.reader import Episode
 
 
@@ -72,15 +74,6 @@ def _animate_doors(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
         set_interpolation(panel, cfg.discrete)
 
 
-def _nearest_key(
-    sc: SceneObjects, cell: tuple[int, int], on_floor: set[tuple[int, int]]
-) -> tuple[int, int] | None:
-    cands = [c for c in sc.keys if c in on_floor]
-    if not cands:
-        return None
-    return min(cands, key=lambda c: abs(c[0] - cell[0]) + abs(c[1] - cell[1]))
-
-
 def _make_carried(sc: SceneObjects, cell: tuple[int, int]) -> bpy.types.Object:
     src = sc.keys[cell]
     copy = src.copy()
@@ -108,40 +101,29 @@ def _make_carried(sc: SceneObjects, cell: tuple[int, int]) -> bpy.types.Object:
 def _animate_keys(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
     if not sc.keys:
         return
-    on_floor = set(sc.keys)
-    carried = None
+    copies: dict[Cell, bpy.types.Object] = {}
     for key in sc.keys.values():
         keyframe_hidden(key, step_frame(0, cfg), hidden=False)
         key.keyframe_insert(
             "location", frame=step_frame(0, cfg)
         )  # else the F-curve extrapolates the first drop cell backwards
-    for t in range(1, ep.length + 1):
-        was, now = int(ep.carrying[t - 1]), int(ep.carrying[t])
-        f = step_frame(t, cfg)
-        if was == -1 and now != -1:  # pickup
-            front = front_cell(ep.agent_pos[t - 1], ep.agent_dir[t - 1])
-            cell = _nearest_key(sc, front, on_floor)
-            if cell is None:
-                continue
-            on_floor.discard(cell)
-            keyframe_hidden(sc.keys[cell], f - 1, hidden=False)
-            keyframe_hidden(sc.keys[cell], f, hidden=True)
-            if carried is None:
-                carried = _make_carried(sc, cell)
-                sc.carried = carried
+    for move in replay_keys(ep, ep.length).moves:
+        key = sc.keys[move.home]
+        f = step_frame(move.step, cfg)
+        if move.cell is None:
+            keyframe_hidden(key, f - 1, hidden=False)
+            keyframe_hidden(key, f, hidden=True)
+            if move.home not in copies:
+                carried = copies[move.home] = _make_carried(sc, move.home)
                 keyframe_hidden(carried, step_frame(0, cfg), hidden=True)
+            carried = copies[move.home]
             keyframe_hidden(carried, f - 1, hidden=True)
             keyframe_hidden(carried, f, hidden=False)
-        elif was != -1 and now == -1 and carried is not None:  # drop in front of the agent
-            drop = front_cell(ep.agent_pos[t], ep.agent_dir[t])
-            cell = next(iter(set(sc.keys) - on_floor), None)
-            if cell is None:
-                continue
-            key = sc.keys[cell]
-            key.location = cell_center(*drop, key.location.z)
+        else:
+            carried = copies[move.home]
+            key.location = cell_center(*move.cell, key.location.z)
             key.keyframe_insert("location", frame=f)
             set_interpolation(key, True, data_path="location")
-            on_floor.add(cell)
             keyframe_hidden(carried, f - 1, hidden=False)
             keyframe_hidden(carried, f, hidden=True)
             keyframe_hidden(key, f - 1, hidden=True)
