@@ -75,6 +75,7 @@ def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig)
         look_at(cam, centre)
         return cam
 
+    assert ep is not None                           # the static presets have returned above
     if preset == "orbit":
         cam.data.lens = 35
         r = 1.1 * size

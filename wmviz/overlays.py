@@ -32,7 +32,7 @@ def heat_color(u: float):
     return _ramp(_HEAT, u)
 
 
-def add_trail(sc: SceneObjects, ep: Episode, cfg: AnimConfig, radius: float = 0.06, z: float = 0.12) -> list:
+def add_trail(sc: SceneObjects, ep: Episode, cfg: AnimConfig, radius: float = 0.06, z: float = 0.12) -> list[bpy.types.Object]:
     col = new_collection("Trail")
     mat = make_object_color_material("Trail")
     segs = []

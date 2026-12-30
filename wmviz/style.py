@@ -69,7 +69,7 @@ def wrap(text: str, width: float, size: float) -> str:
     return "\n".join(part for line in text.splitlines() for part in textwrap.wrap(line, letters) or [""])
 
 
-def _line(value: str | list | None) -> Any:
+def _line(value: str | list[Any] | None) -> Any:
     """`[offset, [on, off]]` as the tuples that matplotlib wants."""
     if isinstance(value, list):
         return tuple(tuple(part) if isinstance(part, list) else part for part in value)

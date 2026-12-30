@@ -10,7 +10,7 @@ from matplotlib.figure import Figure
 
 from .dataset import DatasetError, load, stack
 from .kinds import KINDS
-from .options import FigureError, StyleEntry, StyleFile, parse
+from .options import FigureError, Options, StyleEntry, StyleFile, parse
 from .style import Style, wrap
 
 
@@ -36,12 +36,12 @@ def build(path: Path) -> Figure:
     if not isinstance(name, str) or name not in KINDS:
         raise FigureError(f"{path}: kind {name!r} is not one of {', '.join(KINDS)}")
     kind = KINDS[name]
-    options = parse(kind.Options, entries)
+    options: Options = parse(kind.Options, entries)
     folders = [options.data] if isinstance(options.data, str) else options.data
     table = stack([load(path.parent / folder) for folder in folders]).where(options.where)
     if not table.rows:
         raise DatasetError("where leaves no rows")
-    figure = kind.draw(table, options, Style(options.styles, _shared_styles(path.parent / "style.toml")))
+    figure: Figure = kind.draw(table, options, Style(options.styles, _shared_styles(path.parent / "style.toml")))
     _frame(figure, options.title, options.footer)
     return figure
 

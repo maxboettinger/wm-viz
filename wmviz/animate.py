@@ -70,7 +70,7 @@ def _animate_doors(sc: SceneObjects, ep: Episode, cfg: AnimConfig) -> None:
         set_interpolation(panel, cfg.discrete)
 
 
-def _nearest_key(sc: SceneObjects, cell: tuple[int, int], on_floor: set):
+def _nearest_key(sc: SceneObjects, cell: tuple[int, int], on_floor: set[tuple[int, int]]):
     cands = [c for c in sc.keys if c in on_floor]
     if not cands:
         return None

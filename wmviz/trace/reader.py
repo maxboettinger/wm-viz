@@ -10,6 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -27,7 +28,7 @@ def parse_ref(ref: str) -> tuple[str, int]:
     m = _REF.match(ref.strip())
     if not m:
         raise ValueError(f"episode reference must look like <run>/ep000123 or <run>/123, got {ref!r}")
-    return m.group("run"), int(m.group("id"))
+    return str(m.group("run")), int(m.group("id"))
 
 
 def _opt_int(s: str) -> int | None:
@@ -60,7 +61,7 @@ class IndexRow:
     file: str
 
     @classmethod
-    def from_csv(cls, d: dict) -> "IndexRow":
+    def from_csv(cls, d: dict[str, str]) -> "IndexRow":
         return cls(
             episode_id=int(d["episode_id"]), phase=d["phase"], actor=d["actor"],
             env_slot=int(d["env_slot"]), seed=_opt_int(d["seed"]),
@@ -159,14 +160,14 @@ class Layout:
                 elif name == "lava":
                     lay.lava.add((x, y))
         if rooms is not None:
-            lay.rooms = [tuple(int(v) for v in r) for r in np.asarray(rooms).reshape(-1, 4)]
+            lay.rooms = [(int(x), int(y), int(w), int(h)) for x, y, w, h in np.asarray(rooms).reshape(-1, 4)]
         return lay
 
 
 @dataclass
 class Episode:
     path: Path
-    meta: dict
+    meta: dict[str, Any]
     actions: np.ndarray
     rewards: np.ndarray
     terminated: bool
@@ -178,7 +179,7 @@ class Episode:
     door_open: np.ndarray
     layout: Layout
     obs: np.ndarray | None = None
-    dream: dict | None = None            # {"dream_start", "dream_frames", "recon_frames"?}
+    dream: dict[str, Any] | None = None            # {"dream_start", "dream_frames", "recon_frames"?}
 
     @property
     def length(self) -> int:

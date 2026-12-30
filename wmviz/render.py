@@ -9,7 +9,7 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 import imageio.v2 as iio
 import imageio.v3 as iio3
@@ -62,7 +62,7 @@ class RenderConfig:
     def frames_dir(self, camera: str) -> Path:
         return self.frames_root() / camera
 
-    def fingerprint(self) -> dict:
+    def fingerprint(self) -> dict[str, Any]:
         """Everything that changes a rendered PNG (JSON round-trip safe); the key of frame resume."""
         a = self.anim
         return {"resolution": list(self.resolution), "engine": self.engine, "samples": int(self.samples),
@@ -155,8 +155,8 @@ def compose_frame(images: Sequence[np.ndarray], ep: Episode, row: IndexRow, t: i
     """Side-by-side cameras → dream-vs-reality panels (dream episodes only; white frame while the model
     still tracks the real episode, black once it dreams) → HUD."""
     img = images[0] if len(images) == 1 else hstack(images, gap=6)
-    if ep.dream is not None and ep.obs is not None:
-        real, model, dreaming = dream_panels(ep, t)
+    real, model, dreaming = dream_panels(ep, t)
+    if real is not None:                            # a dream episode with observations
         colour = (0, 0, 0) if dreaming else (255, 255, 255)
         if cfg.dream_layout == "split":
             img = split(img, model if model is not None else real, divider=colour)

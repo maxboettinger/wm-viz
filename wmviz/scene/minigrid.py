@@ -42,15 +42,15 @@ def door_axis(layout: Layout, cell: tuple[int, int]) -> str:
 
 @dataclass
 class SceneObjects:
-    floor: dict[tuple[int, int], object] = field(default_factory=dict)
-    walls: list = field(default_factory=list)
-    doors: dict[tuple[int, int], tuple[object, object]] = field(default_factory=dict)
-    keys: dict[tuple[int, int], object] = field(default_factory=dict)
-    goals: list = field(default_factory=list)
-    agent: object = None
-    carried: object | None = None
+    floor: dict[tuple[int, int], bpy.types.Object] = field(default_factory=dict)
+    walls: list[bpy.types.Object] = field(default_factory=list)
+    doors: dict[tuple[int, int], tuple[bpy.types.Object, bpy.types.Object]] = field(default_factory=dict)
+    keys: dict[tuple[int, int], bpy.types.Object] = field(default_factory=dict)
+    goals: list[bpy.types.Object] = field(default_factory=list)
+    agent: bpy.types.Object = None
+    carried: bpy.types.Object | None = None
     style: Style = field(default_factory=Style)
-    collections: dict[str, object] = field(default_factory=dict)
+    collections: dict[str, bpy.types.Collection] = field(default_factory=dict)
 
 
 def _rgba(colour: str):
@@ -58,7 +58,7 @@ def _rgba(colour: str):
     return (r, g, b, 1.0)
 
 
-def _asset(assets: Path | None, name: str, col, fallback: Callable[[], object]) -> tuple[object, bool]:
+def _asset(assets: Path | None, name: str, col, fallback: Callable[[], bpy.types.Object]) -> tuple[bpy.types.Object, bool]:
     """`asset_or` + link into `col`. Returns (object, from_library) so a caller can tell whether
     the procedural fallback ran (whose origin convention it controls) or a library object came back."""
     built = []

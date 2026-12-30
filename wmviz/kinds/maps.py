@@ -185,7 +185,7 @@ def _positions(steps: dict[str, list[Any]], arrow: bool) -> dict[tuple[str, Any]
     return places
 
 
-def _norms(means: dict, steps: dict[str, list[Any]], scale: str) -> dict[str, Normalize | None]:
+def _norms(means: dict[tuple[str, Any], dict[tuple[int, int], float]], steps: dict[str, list[Any]], scale: str) -> dict[str, Normalize | None]:
     """The colour scale of each method over the maps it shows. None if there is nothing to colour."""
     shown = {name: [value for step in row for value in means.get((name, step), {}).values() if value]
              for name, row in steps.items()}

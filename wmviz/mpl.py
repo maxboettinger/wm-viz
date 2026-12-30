@@ -36,7 +36,7 @@ def draw_trail(ax, pos: np.ndarray, lw: float) -> None:
     pts = np.asarray(pos, dtype=float) + 0.5
     if len(pts) > 1:
         segs = np.stack([pts[:-1], pts[1:]], axis=1)
-        lc = LineCollection(segs, cmap="viridis", linewidths=lw)
+        lc = LineCollection(list(segs), cmap="viridis", linewidths=lw)
         lc.set_array(np.linspace(0, 1, len(segs)))
         ax.add_collection(lc)
     ax.plot(*pts[0], "o", color="white", mec="k", ms=8)

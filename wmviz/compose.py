@@ -86,7 +86,7 @@ def hud(img: np.ndarray, lines: Sequence[str], corner: str = "tl") -> np.ndarray
 
 
 def upscale(img: np.ndarray, size: tuple[int, int]) -> np.ndarray:
-    return np.array(Image.fromarray(to_rgb(img)).resize(size, Image.NEAREST))
+    return np.array(Image.fromarray(to_rgb(img)).resize(size, Image.Resampling.NEAREST))
 
 
 def pip(base: np.ndarray, insets: Sequence[tuple[np.ndarray, str]], corner: str = "tr", frac: float = 0.25,

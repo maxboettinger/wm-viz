@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.layout_engine import ConstrainedLayoutEngine
 
 from .. import options as base
 from ..dataset import DatasetError, Point, Table
@@ -42,11 +43,11 @@ def draw(table: Table, options: Options, style: Style) -> Figure:
     table.distinct(options.x)
     if table.columns[options.x].type == "string":
         raise DatasetError(f"{options.x} is text, the horizontal axis needs a number column")
-    figure = Figure(layout="constrained")
+    figure = Figure(layout=(engine := ConstrainedLayoutEngine()))
     legend = _legend(figure, looks, table, options, PANEL[0] * columns)
     height = PANEL[1] * rows + legend
     figure.set_size_inches(PANEL[0] * columns, height)
-    figure.get_layout_engine().set(rect=(0, 0, 1, 1 - legend / height))
+    engine.set(rect=(0, 0, 1, 1 - legend / height))
     label = table.columns[options.x].label
     for m, metric in enumerate(metrics):
         by = (options.line, options.x) + ((options.panel,) if options.panel else ())
@@ -82,7 +83,7 @@ def _legend(figure: Figure, looks: dict[str, Look], table: Table, options: Optio
     return 0.18 * math.ceil(len(handles) / columns) + 0.2
 
 
-def _series(points: dict[tuple, Point]) -> dict[object, Series]:
+def _series(points: dict[tuple[Any, ...], Point]) -> dict[object, Series]:
     """Panel value -> method -> points. Without a panel column the only panel value is None."""
     panels: dict[object, Series] = {}
     for (method, x, *part), point in sorted(points.items(), key=lambda item: item[0][1]):

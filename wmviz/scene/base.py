@@ -49,7 +49,7 @@ def reset_scene() -> bpy.types.Scene:
     return s
 
 
-def fcurves(obj) -> list:
+def fcurves(obj) -> list[bpy.types.FCurve]:
     """All F-curves animating `obj` (bpy 5 slotted actions; Action.fcurves is gone)."""
     ad = obj.animation_data
     if ad is None or ad.action is None:
@@ -255,7 +255,7 @@ def save_blend(path: Path | str) -> Path:
     return path
 
 
-def asset_or(library: Path | None, name: str, fallback: Callable[[], object]):
+def asset_or(library: Path | None, name: str, fallback: Callable[[], bpy.types.Object]):
     """Object `name` appended from `library` (.blend) if present there, else `fallback()`.
     The appended object is linked into the scene collection and renamed uniquely by Blender."""
     if library is not None and Path(library).exists():

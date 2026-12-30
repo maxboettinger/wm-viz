@@ -86,7 +86,7 @@ class Table:
         """Only measured rows, or only the numbers of datasets without a seed column."""
         return replace(self, rows=[row for row in self.rows if ("seed" in row) == wanted])
 
-    def values(self, by: tuple[str, ...], value: str) -> Iterator[tuple[tuple, Row]]:
+    def values(self, by: tuple[str, ...], value: str) -> Iterator[tuple[tuple[Any, ...], Row]]:
         """Every row that has a `value`, with its position: the entries of the columns `by`."""
         for name in (*by, value):
             self.distinct(name)                     # names an unknown column
@@ -101,10 +101,10 @@ class Table:
                                    f"({_position(by, key)})")
             yield key, row
 
-    def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple, Point]:
+    def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple[Any, ...], Point]:
         """Mean and band over seeds at each distinct `by`. The band is min to max (`range`) or one
         population standard deviation around the mean (`std`)."""
-        groups: dict[tuple, dict[str | None, float]] = {}
+        groups: dict[tuple[Any, ...], dict[str | None, float]] = {}
         for key, row in self.values(by, value):
             seeds, seed = groups.setdefault(key, {}), row.get("seed")
             if seeds and (seed in seeds or seed is None or None in seeds):
@@ -114,7 +114,7 @@ class Table:
         return {key: _point(seeds, band) for key, seeds in groups.items()}
 
 
-def _position(by: Iterable[str], key: tuple) -> str:
+def _position(by: Iterable[str], key: tuple[Any, ...]) -> str:
     return ", ".join(f"{name} {part}" for name, part in zip(by, key))
 
 
@@ -154,11 +154,11 @@ class _Header:
         if not isinstance(self.root, dict):
             raise DatasetError(f"{path}:1: expected an object")
 
-    def fail(self, node: dict, key: str, message: str) -> NoReturn:
+    def fail(self, node: dict[str, Any], key: str, message: str) -> NoReturn:
         """Raise with the line of `key` in `node`, or the line where `node` starts."""
         raise DatasetError(f"{self.path}:{line_of(self._text, self.root, node, key)}: {message}")
 
-    def get(self, node: dict, key: str, kind: type, what: str) -> Any:
+    def get(self, node: dict[str, Any], key: str, kind: type, what: str) -> Any:
         if not isinstance(node.get(key), kind) or not node[key]:
             self.fail(node, key, f"{what} needs {key!r}, a {'text' if kind is str else kind.__name__}")
         return node[key]
@@ -171,7 +171,7 @@ def _read(path: Path) -> str:
         raise DatasetError(f"{path}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
 
 
-def _columns(header: _Header, schema: dict) -> dict[str, Column]:
+def _columns(header: _Header, schema: dict[str, Any]) -> dict[str, Column]:
     columns: dict[str, Column] = {}
     for field in header.get(schema, "fields", list, "schema"):
         if not isinstance(field, dict):
@@ -235,7 +235,7 @@ def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tu
         if sorted(names) != sorted(columns):
             raise DatasetError(f"{path}:1: the file has the columns {', '.join(names)}, "
                                f"the header declares {', '.join(columns)}")
-        seen: dict[tuple, int] = {}
+        seen: dict[tuple[Any, ...], int] = {}
         for cells in reader:
             if not cells:
                 continue
@@ -257,7 +257,7 @@ def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tu
         raise DatasetError(f"{path}:{reader.line_num}: {error}") from None
 
 
-def _table(header: _Header, resource: dict) -> tuple[dict[str, Column], list[str], Iterator]:
+def _table(header: _Header, resource: dict[str, Any]) -> tuple[dict[str, Column], list[str], Iterator[Any]]:
     """The columns, the primary key and the rows of a table."""
     name = header.get(resource, "name", str, "a resource")
     path = Path(header.get(resource, "path", str, f"resource {name}"))
@@ -299,7 +299,7 @@ def load(folder: Path) -> Table:
     if absent := set(layout) - columns.keys():
         header.fail(root, "resources", f"the key of cells has {', '.join(sorted(absent))}, which the data table lacks")
     constants = _constants(header, columns | cell_columns)
-    mazes: dict[tuple, Cells] = {}
+    mazes: dict[tuple[Any, ...], Cells] = {}
     for place, row in cell_rows:
         if row["kind"] not in CELL_KINDS:
             raise DatasetError(f"{place}: kind {row['kind']!r} is not one of {', '.join(CELL_KINDS)}")
@@ -321,7 +321,7 @@ def load(folder: Path) -> Table:
 def describe(folder: Path) -> dict[str, Any]:
     """What `wmviz check` prints: the columns with their values, and where the numbers come from."""
     table = load(folder)
-    columns = {}
+    columns: dict[str, dict[str, Any]] = {}
     for name, column in table.columns.items():
         values = table.distinct(name)
         entry = {"type": column.type, "unit": column.unit, "title": column.title}

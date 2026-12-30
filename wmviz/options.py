@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
 from types import UnionType
-from typing import Any, Literal, get_args, get_origin, get_type_hints
+from typing import TYPE_CHECKING, Any, Literal, get_args, get_origin, get_type_hints
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 
 class FigureError(ValueError):
@@ -14,7 +17,8 @@ class FigureError(ValueError):
 class StyleEntry:
     label: str | None = None
     colour: str | None = None
-    line: str | list | None = None
+    # The error message prints this hint, and `_value` takes any list.
+    line: str | list | None = None  # ty: ignore[missing-type-argument]
     marker: str | None = None
 
 
@@ -34,7 +38,7 @@ class Options(StyleFile):
     footer: str | None = None
 
 
-def parse[T](cls: type[T], entries: dict[str, Any], place: str = "") -> T:
+def parse[T: DataclassInstance](cls: type[T], entries: dict[str, Any], place: str = "") -> T:
     """Build the dataclass `cls` from a TOML table. `place` is the table's name in messages."""
     known = {f.name: f for f in fields(cls)}
     where = f" in [{place}]" if place else ""

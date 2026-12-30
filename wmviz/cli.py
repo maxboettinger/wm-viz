@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Callable, NoReturn, Optional
+from typing import Any, Callable, NoReturn, Optional
 
 import numpy as np
 import typer
@@ -231,7 +231,7 @@ def _default_out(idx: Index, row: IndexRow, suffix: str) -> Path:
 
 
 def _render_options(idx, row, out, *, engine, samples, res, preview, camera, assets, fps, frames_per_step,
-                    discrete, trail, heatmap, hud, still, save_blend, no_render, dream_layout) -> dict:
+                    discrete, trail, heatmap, hud, still, save_blend, no_render, dream_layout) -> dict[str, Any]:
     """Validated `RenderConfig` kwargs (bad values exit 2). Imports nothing that needs bpy, so argument errors
     are reported independently of the Blender check."""
     cams = tuple(c.strip() for c in camera.split(",") if c.strip())
@@ -294,7 +294,7 @@ def render(target: str,
     console.print(f"wrote {result}")
 
 
-def _report(work: Callable[[], dict]) -> None:
+def _report(work: Callable[[], dict[str, Any]]) -> None:
     """Print a JSON result. Broken data exits 1, a broken figure file or command line exits 2."""
     from .dataset import DatasetError
     from .options import FigureError

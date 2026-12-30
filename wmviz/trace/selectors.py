@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from .reader import IndexRow
 
@@ -71,7 +72,7 @@ def sort_rows(rows: list[IndexRow], key: str, descending: bool = True) -> list[I
     return sorted(rows, key=SORT_KEYS[key], reverse=descending)
 
 
-def _first(rows, pred, what: str) -> IndexRow:
+def _first(rows: list[IndexRow], pred: Callable[[IndexRow], bool], what: str) -> IndexRow:
     for r in sorted(rows, key=lambda r: (r.end_step, r.episode_id)):
         if pred(r):
             return r
