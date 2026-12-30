@@ -649,9 +649,12 @@ def show(
     ref: str,
     png: Path | None = typer.Option(None, "--png", help="also write a PNG preview"),
     steps: str | None = typer.Option(None, "--steps", help="inclusive episode poses START:END"),
+    dwell: bool = typer.Option(False, "--dwell", help="show stationary-action rings on --png"),
     as_json: bool | None = _JSON,
 ) -> None:
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
+    if dwell and png is None:
+        _fail("--dwell requires --png", 2)
     from .preview import StepBounds, ascii_map, resolve_steps, save_png
 
     bounds: StepBounds | None = None
@@ -683,7 +686,7 @@ def show(
     map_text = ascii_map(ep, steps=bounds)
     if png is not None:
         try:
-            save_png(ep, png, steps=bounds)
+            save_png(ep, png, steps=bounds, dwell=dwell)
         except OSError as e:
             _fail(str(e))
     m = ep.meta
@@ -696,6 +699,11 @@ def show(
         }
         if bounds is not None:
             shown["steps"] = {"start": first, "end": last}
+        if dwell:
+            from .aggregate import dwell_counts, longest_stop
+
+            stop = longest_stop(dwell_counts(ep.agent_pos[first : last + 1]))
+            shown["longest_stop"] = None if stop is None else {"cell": stop[0], "actions": stop[1]}
         _emit(_entry(idx, row) | shown)
         return
     from rich.text import Text

@@ -112,7 +112,7 @@ The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 | `wmviz runs` | Lists every run under `--logs` that contains traces, with env, exploration method, episode count and last recorded step |
 | `wmviz list RUN` | Lists the episodes of a run. Accepts the filters below plus `--sort`, `--asc`, `--limit` |
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
-| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`). `--steps START:END` limits both maps |
+| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`). `--steps START:END` limits both maps and `--dwell` adds stationary-stop rings to the preview |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
 | `wmviz check FOLDER` | Validates a dataset folder and prints its columns and values as JSON |
 | `wmviz draw FIGURE` | Draws a figure file, see [Paper figures](#paper-figures). `--out PATH` sets the image and its format |
@@ -171,7 +171,7 @@ wmviz list doorkey6x6 | jq -r '.episodes[] | select(.success) | .ref'
 | `runs` | `{"runs": [{"run", "env_id", "exploration", "episodes", "last_step", "error"}]}` |
 | `list` | `{"run", "total", "episodes": [episode]}`. `total` counts the matches before `--limit` |
 | `pick --json` | episode |
-| `show` | episode plus `env_id`, `map` (the lines of the ASCII map) and `png` (the path written, or `null`). With `--steps`, `steps` contains the clamped episode-local `start` and `end` |
+| `show` | episode plus `env_id`, `map` (the lines of the ASCII map) and `png` (the path written, or `null`). With `--steps`, `steps` contains the clamped episode-local `start` and `end`. With `--dwell`, `longest_stop` contains `cell` as `[x, y]` and `actions`, or is `null` if no action stayed in place |
 | `render` | `{"ref", "path"}` |
 
 An episode is `ref` plus the columns of `index.csv`: `episode_id`, `phase`,
@@ -378,6 +378,13 @@ The ASCII map counts poses within the range and keeps the reset layout
 as a reference. The PNG shows the heading, doors and keys at END.
 Trail colours follow action time inside the range. If the agent stops
 before END, the last visible move may have an earlier colour than yellow.
+
+Add `--dwell` to `--png` to see where the agent stayed. A stop counts
+consecutive actions in the same cell, including turns and failed moves.
+Each ring represents that cell's longest uninterrupted stop in the
+selected range. Stops of 1 to 3 actions get no ring. Ring widths mark
+4 to 11, 12 to 23, 24 to 47, and 48 or more actions. The preview names
+the longest stop and its cell even when the stop is too short for a ring.
 
 The header line above the map is the index row for that episode: phase,
 actor, reset seed, global step range, length, return, success, cells and

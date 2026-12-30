@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from .aggregate import dwell_counts, longest_stop
 from .grid import COLOR_RGB  # noqa: F401  (re-exported)
 from .trace.keys import replay_keys
 from .trace.reader import Episode
@@ -59,9 +60,14 @@ def ascii_map(ep: Episode, *, steps: StepBounds | None = None) -> str:
 
 
 def save_png(
-    ep: Episode, out: Path | str, cell_px: int = 32, *, steps: StepBounds | None = None
+    ep: Episode,
+    out: Path | str,
+    cell_px: int = 32,
+    *,
+    steps: StepBounds | None = None,
+    dwell: bool = False,
 ) -> Path:
-    from .mpl import draw_agent, draw_layout, draw_trail, new_axes  # loads matplotlib
+    from .mpl import draw_agent, draw_dwell, draw_layout, draw_trail, new_axes  # loads matplotlib
 
     start, end = resolve_steps(ep.length, steps)
     pos = (int(ep.agent_pos[end, 0]), int(ep.agent_pos[end, 1]))
@@ -76,7 +82,17 @@ def save_png(
         keys=replay.floor_colors,
         occupied=pos,
     )
-    draw_trail(ax, ep.agent_pos[start : end + 1], lw=cell_px * 0.12)
+    trail = ep.agent_pos[start : end + 1]
+    title = []
+    if steps is not None:
+        title.append(f"Episode steps {start}:{end} ({end - start} actions)")
+    if dwell:
+        stops = dwell_counts(trail)
+        draw_dwell(ax, stops, cell_px=cell_px)
+        stop = longest_stop(stops)
+        description = "none" if stop is None else f"{stop[1]} actions at {stop[0]}"
+        title.append(f"Longest uninterrupted stop: {description}")
+    draw_trail(ax, trail, lw=cell_px * 0.12)
     draw_agent(
         ax,
         pos,
@@ -85,8 +101,8 @@ def save_png(
         carrying=int(ep.carrying[end]),
         carried_color=replay.carried_color,
     )
-    if steps is not None:
-        ax.set_title(f"Episode steps {start}:{end} ({end - start} actions)", fontsize=9)
+    if title:
+        ax.set_title("\n".join(title), fontsize=10)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, bbox_inches="tight", pad_inches=0.05)
