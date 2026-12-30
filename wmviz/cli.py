@@ -648,9 +648,24 @@ def draw(
 def show(
     ref: str,
     png: Path | None = typer.Option(None, "--png", help="also write a PNG preview"),
+    steps: str | None = typer.Option(None, "--steps", help="inclusive episode poses START:END"),
     as_json: bool | None = _JSON,
 ) -> None:
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
+    from .preview import StepBounds, ascii_map, resolve_steps, save_png
+
+    bounds: StepBounds | None = None
+    if steps is not None:
+        import re
+
+        match = re.fullmatch(r"([+-]?[0-9]+)?:([+-]?[0-9]+)?", steps)
+        if match is None:
+            _fail("--steps expects START:END with integer or empty bounds", 2)
+        start, end = match.groups()
+        try:
+            bounds = (None if start is None else int(start), None if end is None else int(end))
+        except ValueError:
+            _fail("--steps expects START:END with integer or empty bounds", 2)
     if png is not None:
         from .figure import check_suffix
         from .options import FigureError
@@ -660,17 +675,27 @@ def show(
         except FigureError as e:
             _fail(f"--png: {e}", 2)
     idx, row, ep = _resolve(ref)
-    from .preview import ascii_map, save_png
+    try:
+        first, last = resolve_steps(ep.length, bounds)
+    except ValueError as e:
+        _fail(f"--steps: {e}", 2)
 
+    map_text = ascii_map(ep, steps=bounds)
     if png is not None:
         try:
-            save_png(ep, png)
+            save_png(ep, png, steps=bounds)
         except OSError as e:
             _fail(str(e))
     m = ep.meta
     if _as_json(as_json):
         written = None if png is None else str(png)
-        shown = {"env_id": m.get("env_id"), "map": ascii_map(ep).splitlines(), "png": written}
+        shown: dict[str, Any] = {
+            "env_id": m.get("env_id"),
+            "map": map_text.splitlines(),
+            "png": written,
+        }
+        if bounds is not None:
+            shown["steps"] = {"start": first, "end": last}
         _emit(_entry(idx, row) | shown)
         return
     from rich.text import Text
@@ -690,7 +715,9 @@ def show(
         f"key@{_fmt(row.first_key_step)} door@{_fmt(row.first_door_step)} "
         f"goal@{_fmt(row.first_goal_step)} rooms={_fmt(row.rooms_visited)} layout={row.layout_hash}"
     )
-    console.print(ascii_map(ep))
+    if bounds is not None:
+        console.print(f"Map: episode steps {first}:{last} ({last - first} actions)")
+    console.print(map_text)
     console.print("# wall  D door  K key  G goal  S start  E end  digits = visits", style="dim")
     if png is not None:
         _note(f"wrote {png}")

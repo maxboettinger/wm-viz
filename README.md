@@ -112,7 +112,7 @@ The first line writes an mp4. `--still N` writes a PNG for step `N` instead.
 | `wmviz runs` | Lists every run under `--logs` that contains traces, with env, exploration method, episode count and last recorded step |
 | `wmviz list RUN` | Lists the episodes of a run. Accepts the filters below plus `--sort`, `--asc`, `--limit` |
 | `wmviz pick RUN` | Applies the filters, then one selector, and prints exactly one `<run>/ep000123` reference. Fails with a hint if nothing matches |
-| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`) |
+| `wmviz show REF` | Prints an episode's stats and an ASCII top-down map; `--png PATH` also writes a matplotlib preview, and the suffix of `PATH` sets its format (`.png`, `.pdf`, `.svg`). `--steps START:END` limits both maps |
 | `wmviz render TARGET` | Renders one episode as a Blender mp4, or a `--still N` PNG. `--camera` defaults to `topdown` (`fpv` for dream episodes); `--trail`, `--heatmap`, `--hud` add overlays |
 | `wmviz check FOLDER` | Validates a dataset folder and prints its columns and values as JSON |
 | `wmviz draw FIGURE` | Draws a figure file, see [Paper figures](#paper-figures). `--out PATH` sets the image and its format |
@@ -171,7 +171,7 @@ wmviz list doorkey6x6 | jq -r '.episodes[] | select(.success) | .ref'
 | `runs` | `{"runs": [{"run", "env_id", "exploration", "episodes", "last_step", "error"}]}` |
 | `list` | `{"run", "total", "episodes": [episode]}`. `total` counts the matches before `--limit` |
 | `pick --json` | episode |
-| `show` | episode plus `env_id`, `map` (the lines of the ASCII map) and `png` (the path written, or `null`) |
+| `show` | episode plus `env_id`, `map` (the lines of the ASCII map) and `png` (the path written, or `null`). With `--steps`, `steps` contains the clamped episode-local `start` and `end` |
 | `render` | `{"ref", "path"}` |
 
 An episode is `ref` plus the columns of `index.csv`: `episode_id`, `phase`,
@@ -367,10 +367,22 @@ triangle points along the final heading. Doors are outlined when open
 and filled when closed. Doors and keys show their final state, and a
 badge beside the triangle shows what the agent carries.
 
+Use `--steps START:END` to select an inclusive range in both maps.
+Pose 0 is reset. Pose N is the state after N actions. The bounds default
+to reset and the final pose, and values outside the episode are clamped.
+For example, `--steps 38:94` shows 56 actions, `--steps :94` begins at
+reset, and `--steps 94:94` shows a single pose. Reversed or malformed
+bounds exit 2 before writing a file.
+
+The ASCII map counts poses within the range and keeps the reset layout
+as a reference. The PNG shows the heading, doors and keys at END.
+Trail colours follow action time inside the range. If the agent stops
+before END, the last visible move may have an earlier colour than yellow.
+
 The header line above the map is the index row for that episode: phase,
 actor, reset seed, global step range, length, return, success, cells and
 coverage, the step of the first key / door / goal event, rooms entered
-(MultiRoom only) and the layout hash.
+(MultiRoom only) and the layout hash. These values cover the full episode.
 
 ## Using the reader from Python
 

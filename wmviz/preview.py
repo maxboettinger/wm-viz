@@ -9,12 +9,28 @@ from .grid import COLOR_RGB  # noqa: F401  (re-exported)
 from .trace.keys import replay_keys
 from .trace.reader import Episode
 
+StepBounds = tuple[int | None, int | None]
 
-def ascii_map(ep: Episode) -> str:
+
+def resolve_steps(length: int, steps: StepBounds | None) -> tuple[int, int]:
+    if steps is None:
+        return 0, length
+    start, end = steps
+    if start is not None and end is not None and start > end:
+        raise ValueError("START must be less than or equal to END")
+    return (
+        0 if start is None else min(max(start, 0), length),
+        length if end is None else min(max(end, 0), length),
+    )
+
+
+def ascii_map(ep: Episode, *, steps: StepBounds | None = None) -> str:
     lay = ep.layout
-    visits = Counter((int(x), int(y)) for x, y in ep.agent_pos)
-    start = (int(ep.agent_pos[0, 0]), int(ep.agent_pos[0, 1]))
-    end = (int(ep.agent_pos[-1, 0]), int(ep.agent_pos[-1, 1]))
+    first, last = resolve_steps(ep.length, steps)
+    pos = ep.agent_pos[first : last + 1]
+    visits = Counter((int(x), int(y)) for x, y in pos)
+    start = (int(pos[0, 0]), int(pos[0, 1]))
+    end = (int(pos[-1, 0]), int(pos[-1, 1]))
     rows = []
     for y in range(lay.height):
         line = []
@@ -42,10 +58,12 @@ def ascii_map(ep: Episode) -> str:
     return "\n".join(rows)
 
 
-def save_png(ep: Episode, out: Path | str, cell_px: int = 32) -> Path:
+def save_png(
+    ep: Episode, out: Path | str, cell_px: int = 32, *, steps: StepBounds | None = None
+) -> Path:
     from .mpl import draw_agent, draw_layout, draw_trail, new_axes  # loads matplotlib
 
-    end = ep.length
+    start, end = resolve_steps(ep.length, steps)
     pos = (int(ep.agent_pos[end, 0]), int(ep.agent_pos[end, 1]))
     open_doors = {(int(x), int(y)) for x, y in ep.door_pos[ep.door_open[end]]}
     replay = replay_keys(ep, end)
@@ -58,7 +76,7 @@ def save_png(ep: Episode, out: Path | str, cell_px: int = 32) -> Path:
         keys=replay.floor_colors,
         occupied=pos,
     )
-    draw_trail(ax, ep.agent_pos, lw=cell_px * 0.12)
+    draw_trail(ax, ep.agent_pos[start : end + 1], lw=cell_px * 0.12)
     draw_agent(
         ax,
         pos,
@@ -67,6 +85,8 @@ def save_png(ep: Episode, out: Path | str, cell_px: int = 32) -> Path:
         carrying=int(ep.carrying[end]),
         carried_color=replay.carried_color,
     )
+    if steps is not None:
+        ax.set_title(f"Episode steps {start}:{end} ({end - start} actions)", fontsize=9)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, bbox_inches="tight", pad_inches=0.05)

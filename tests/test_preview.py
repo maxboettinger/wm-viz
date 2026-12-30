@@ -30,3 +30,14 @@ def test_ascii_map_visit_counts(run_dir):
 def test_save_png(run_dir, tmp_path):
     out = save_png(_ep(run_dir, 3), tmp_path / "ep.png")
     assert out.exists() and out.stat().st_size > 1000
+
+
+def test_reset_only_range(tmp_path):
+    from conftest import TraceBuilder
+
+    TraceBuilder(tmp_path).add(T=0)
+    ep = _ep(tmp_path, 0)
+    lines = ascii_map(ep, steps=(None, None)).splitlines()
+    assert lines[1][1] == "E"
+    assert sum(line.count("E") + line.count("S") for line in lines) == 1
+    assert save_png(ep, tmp_path / "reset.png", steps=(None, None)).is_file()
