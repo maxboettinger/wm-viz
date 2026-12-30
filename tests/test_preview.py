@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -79,3 +80,10 @@ def test_png_crops_only_outside_the_layout_and_preserves_width(run_dir, tmp_path
     ascii_lines = ascii_map(ep, steps=(0, 0)).splitlines()
     assert len(ascii_lines) == 20 and all(len(line) == 25 for line in ascii_lines)
     assert ascii_lines[6][9] == "E"
+
+
+def test_png_labels_keep_original_width_on_small_mazes(tmp_path):
+    ep = _ep(Path(__file__).parent / "fixtures" / "doorkey6x6", 0)
+    out = save_png(ep, tmp_path / "small.png", dwell=True)
+    with Image.open(out) as image:
+        assert image.width == ep.layout.width * 32 + 10

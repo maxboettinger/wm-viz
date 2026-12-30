@@ -54,7 +54,8 @@ def new_axes(layout: Layout, cell_px: int = 32) -> tuple[Figure, Axes, float]:
 
 
 def draw_title(fig: Figure, ax: Axes, lines: list[tuple[str, str]], *, cell_px: float) -> None:
-    width = fig.bbox.width
+    # Leave room for raster font hinting after resizing the title.
+    width = fig.bbox.width * 0.96
     size = cell_px * 10 / 32
     font = FontProperties(size=size)
     renderer = RendererAgg(1, 1, fig.dpi)
