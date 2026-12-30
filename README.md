@@ -93,7 +93,7 @@ $ wmviz list multiroom-n4s5 --limit 3
 
 ```bash
 wmviz show $(wmviz pick p2e-n6-s0 --best-return --phase eval)
-wmviz show $(wmviz pick p2e-n6-s0 --most-cells --phase coverage_eval --at-step 50000) --png best.png
+wmviz show $(wmviz pick p2e-n6-s0 --most-cells --phase coverage_eval) --png best.png
 ```
 
 Rendering, once `bpy` is installed (`uv sync --extra blender`):
