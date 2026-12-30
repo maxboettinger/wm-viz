@@ -7,8 +7,10 @@ from collections.abc import Collection, Mapping
 
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
+from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Polygon, Rectangle
 
@@ -17,23 +19,67 @@ from .trace.keys import KEY
 from .trace.reader import Layout
 
 
-def new_axes(layout: Layout, cell_px: int = 32) -> tuple[Figure, Axes]:
-    W, H = layout.width, layout.height
-    fig = Figure(figsize=(W * cell_px / 100, H * cell_px / 100), dpi=100)
+def _layout_bounds(layout: Layout) -> tuple[int, int, int, int]:
+    objects = layout.grid[:, :, 0]
+    occupied = objects != 0  # MiniGrid's unseen tile.
+    if layout.rooms:
+        # MultiRoom uses the empty tile both inside and outside rooms.
+        occupied &= objects != 1
+        for x, y, w, h in layout.rooms:
+            occupied[x : x + w, y : y + h] = True
+    xs, ys = np.nonzero(occupied)
+    if not len(xs):
+        return 0, layout.width, 0, layout.height
+    return (
+        max(0, int(xs.min()) - 1),
+        min(layout.width, int(xs.max()) + 2),
+        max(0, int(ys.min()) - 1),
+        min(layout.height, int(ys.max()) + 2),
+    )
+
+
+def new_axes(layout: Layout, cell_px: int = 32) -> tuple[Figure, Axes, float]:
+    left, right, top, bottom = _layout_bounds(layout)
+    width = layout.width * cell_px
+    scaled_cell_px = width / (right - left)
+    height = (bottom - top) * scaled_cell_px
+    fig = Figure(figsize=(width / 100, height / 100), dpi=100)
     ax = fig.add_subplot()
-    ax.set_xlim(0, W)
-    ax.set_ylim(H, 0)
+    ax.set_xlim(left, right)
+    ax.set_ylim(bottom, top)
     ax.set_aspect("equal")
     ax.axis("off")
     fig.subplots_adjust(0, 0, 1, 1)
-    return fig, ax
+    return fig, ax, scaled_cell_px
+
+
+def draw_title(fig: Figure, ax: Axes, lines: list[str], *, cell_px: float) -> None:
+    width = int(fig.bbox.width)
+    size = min(cell_px * 10 / 32, width / 12)
+    font = FontProperties(size=size)
+    renderer = RendererAgg(1, 1, fig.dpi)
+    wrapped = []
+    for line in lines:
+        current = ""
+        for word in line.split():
+            candidate = f"{current} {word}" if current else word
+            if (
+                current
+                and renderer.get_text_width_height_descent(candidate, font, False)[0] > width
+            ):
+                wrapped.append(current)
+                current = word
+            else:
+                current = candidate
+        wrapped.append(current)
+    ax.set_title("\n".join(wrapped), fontproperties=font)
 
 
 def draw_layout(
     ax: Axes,
     layout: Layout,
     *,
-    cell_px: int,
+    cell_px: float,
     open_doors: Collection[Cell],
     keys: Mapping[Cell, str],
     occupied: Cell,
@@ -87,7 +133,7 @@ def draw_agent(
     pos: Cell,
     direction: int,
     *,
-    cell_px: int,
+    cell_px: float,
     carrying: int,
     carried_color: str | None,
 ) -> None:
@@ -127,7 +173,7 @@ _DWELL_BANDS = (
 _DWELL_COLOR = (0.25, 0.25, 0.25, 0.74)
 
 
-def draw_dwell(ax: Axes, stops: Mapping[Cell, int], *, cell_px: int) -> None:
+def draw_dwell(ax: Axes, stops: Mapping[Cell, int], *, cell_px: float) -> None:
     minimums = [lower for lower, _, _ in _DWELL_BANDS]
     visible = {cell: count for cell, count in stops.items() if count >= minimums[0]}
     if not visible:
@@ -144,6 +190,10 @@ def draw_dwell(ax: Axes, stops: Mapping[Cell, int], *, cell_px: int) -> None:
                 zorder=1.5,
             )
         )
+    fig = ax.get_figure()
+    assert fig is not None
+    width_pt = ax.bbox.width * 72 / fig.dpi
+    font_size = min(cell_px * 8 / 32, width_pt / 18)
     handles = [
         Line2D(
             [],
@@ -152,7 +202,8 @@ def draw_dwell(ax: Axes, stops: Mapping[Cell, int], *, cell_px: int) -> None:
             linestyle="none",
             markerfacecolor="none",
             markeredgecolor=_DWELL_COLOR,
-            markeredgewidth=18 * width,
+            markeredgewidth=font_size * 2.25 * width,
+            markersize=font_size * 0.75,
             label=label,
         )
         for _, label, width in _DWELL_BANDS
@@ -161,11 +212,11 @@ def draw_dwell(ax: Axes, stops: Mapping[Cell, int], *, cell_px: int) -> None:
         handles=handles,
         loc="upper center",
         bbox_to_anchor=(0.5, 0),
-        ncols=4,
-        fontsize=8,
+        ncols=4 if width_pt / font_size >= 28 else 2,
+        fontsize=font_size,
         frameon=False,
         handletextpad=0.25,
         columnspacing=0.9,
         title="Actions per uninterrupted stop",
-        title_fontsize=8,
+        title_fontsize=font_size,
     )

@@ -365,7 +365,9 @@ the path in time order, from dark early actions to yellow late actions.
 A white circle marks the start when it differs from the end. A dark
 triangle points along the final heading. Doors are outlined when open
 and filled when closed. Doors and keys show their final state, and a
-badge beside the triangle shows what the agent carries.
+badge beside the triangle shows what the agent carries. The PNG crops
+space outside the maze and keeps one empty cell of margin where available.
+Its pixel width stays fixed for the layout, so the maze grows to fill it.
 
 Use `--steps START:END` to select an inclusive range in both maps.
 Pose 0 is reset. Pose N is the state after N actions. The bounds default
