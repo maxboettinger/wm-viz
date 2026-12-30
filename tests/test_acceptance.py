@@ -422,7 +422,7 @@ def code_lines(path):
 
 def test_the_figure_modules_stay_small():
     package = ROOT / "wmviz"
-    names = ("dataset.py", "options.py", "figure.py", "style.py")
+    names = ("dataset.py", "options.py", "figure.py", "style.py", "jsonline.py")
     assert (
         sum(
             map(
