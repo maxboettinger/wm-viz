@@ -1,12 +1,22 @@
 """Writes small synthetic dataset folders with the standard library, the way an experiment would."""
+
 import csv
 import json
 
-UNITS = {"step": "steps", "rollout": "rollouts", "x": "cells", "y": "cells", "return": "points",
-         "coverage": "fraction", "coverage_min": "fraction",
-         "coverage_max": "fraction", "success": "fraction", "visits": "visits"}
+UNITS = {
+    "step": "steps",
+    "rollout": "rollouts",
+    "x": "cells",
+    "y": "cells",
+    "return": "points",
+    "coverage": "fraction",
+    "coverage_min": "fraction",
+    "coverage_max": "fraction",
+    "success": "fraction",
+    "visits": "visits",
+}
 TITLES = {"step": "Environment steps", "return": "Average return", "coverage": "Cell coverage"}
-ROOMS = ["S..#...", "...+..G", "...#..."]                 # two rooms joined by one door
+ROOMS = ["S..#...", "...+..G", "...#..."]  # two rooms joined by one door
 KINDS = {"S": "start", "G": "goal", "+": "door", ".": "floor"}
 
 
@@ -14,7 +24,8 @@ def field(name, values):
     if all(isinstance(v, str) for v in values):
         return {"name": name, "type": "string"}
     return {"name": name, "type": "number", "unit": UNITS[name]} | (
-        {"title": TITLES[name]} if name in TITLES else {})
+        {"title": TITLES[name]} if name in TITLES else {}
+    )
 
 
 def resource(folder, name, rows, key):
@@ -43,8 +54,12 @@ def curve_rows(methods=("none", "rnd"), steps=(0, 100, 200), seeds=("0", "1", "2
     for number, arm in enumerate(methods, start=1):
         for step in steps:
             values = [step / 100 * number + int(seed) for seed in seeds]
-            rows += [{"arm": arm, "step": step, "seed": s, "return": v} for s, v in zip(seeds, values)]
-            rows.append({"arm": arm, "step": step, "seed": "mean", "return": sum(values) / len(values)})
+            rows += [
+                {"arm": arm, "step": step, "seed": s, "return": v} for s, v in zip(seeds, values)
+            ]
+            rows.append(
+                {"arm": arm, "step": step, "seed": "mean", "return": sum(values) / len(values)}
+            )
     return rows
 
 
@@ -54,12 +69,18 @@ def curves(folder, **header):
 
 def quoted(folder, **header):
     """One number typed in from a paper: no seed column."""
-    return dataset(folder, [{"arm": "paper", "step": 150, "return": 2.5}], ["arm", "step"], **header)
+    return dataset(
+        folder, [{"arm": "paper", "step": 150, "return": 2.5}], ["arm", "step"], **header
+    )
 
 
 def cells():
-    return [{"x": x, "y": y, "kind": KINDS[mark]}
-            for y, line in enumerate(ROOMS) for x, mark in enumerate(line) if mark != "#"]
+    return [
+        {"x": x, "y": y, "kind": KINDS[mark]}
+        for y, line in enumerate(ROOMS)
+        for x, mark in enumerate(line)
+        if mark != "#"
+    ]
 
 
 def map_rows(steps=None):
@@ -69,9 +90,19 @@ def map_rows(steps=None):
         for step in listed:
             for cell in cells():
                 for seed in ("0", "1"):
-                    visits = (1 + int(seed) + cell["y"]) * step / 100 if cell["x"] <= step // 100 else 0
-                    rows.append({"arm": arm, "step": step, "x": cell["x"], "y": cell["y"], "seed": seed,
-                                 "visits": float(visits)})
+                    visits = (
+                        (1 + int(seed) + cell["y"]) * step / 100 if cell["x"] <= step // 100 else 0
+                    )
+                    rows.append(
+                        {
+                            "arm": arm,
+                            "step": step,
+                            "x": cell["x"],
+                            "y": cell["y"],
+                            "seed": seed,
+                            "visits": float(visits),
+                        }
+                    )
     return rows
 
 

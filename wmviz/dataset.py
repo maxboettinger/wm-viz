@@ -1,5 +1,6 @@
 """Reads datasets: a folder with `datapackage.json`, one CSV table and an optional `cells` table.
 docs/format.md describes the format. This module holds the only statistics: mean and band over seeds."""
+
 from __future__ import annotations
 
 import csv
@@ -7,9 +8,10 @@ import io
 import json
 import math
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Iterable, Iterator, NoReturn
+from typing import Any, NoReturn
 
 import numpy as np
 
@@ -17,15 +19,21 @@ from .jsonline import line_of
 
 HEADER = "datapackage.json"
 VERSION = 1
-MEAN = "mean"                                       # seed of a row that the writer already averaged
+MEAN = "mean"  # seed of a row that the writer already averaged
 CELL_KINDS = ("floor", "door", "start", "goal")
-RESERVED = {"seed": ("string",), "step": ("number", "integer"), "x": ("number", "integer"), "y": ("number", "integer")}
+RESERVED = {
+    "seed": ("string",),
+    "step": ("number", "integer"),
+    "x": ("number", "integer"),
+    "y": ("number", "integer"),
+}
 PATTERNS = {"integer": r"[+-]?\d+", "number": r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?"}
-type Cells = dict[tuple[int, int], str]             # one maze: (x, y) -> kind
+type Cells = dict[tuple[int, int], str]  # one maze: (x, y) -> kind
 
 
 class Row(dict[str, Any]):
     """Column -> str, int, float, or None for a missing value. `maze` is the maze that the row belongs to."""
+
     maze: Cells | None = None
 
 
@@ -49,6 +57,7 @@ class Column:
 @dataclass(frozen=True)
 class Point:
     """The value of every seed at one position. The key None is a number without a seed."""
+
     seeds: dict[str | None, float]
     mean: float
     low: float
@@ -59,7 +68,7 @@ class Point:
 class Table:
     columns: dict[str, Column]
     rows: list[Row]
-    mazes: list[Cells]                              # all mazes of the datasets, also those without rows
+    mazes: list[Cells]  # all mazes of the datasets, also those without rows
 
     def distinct(self, name: str) -> list[Any]:
         """The values of a column in order of appearance, without missing ones."""
@@ -70,12 +79,17 @@ class Table:
     def where(self, conditions: dict[str, Any]) -> Table:
         """Keep rows whose column has the given value or one of the listed ones. A stacked dataset
         without the column keeps all its rows."""
-        wanted = {name: value if isinstance(value, list) else [value] for name, value in conditions.items()}
+        wanted = {
+            name: value if isinstance(value, list) else [value]
+            for name, value in conditions.items()
+        }
         for name, values in wanted.items():
             known = self.distinct(name)
             for value in values:
                 if value not in known:
-                    raise DatasetError(f"where: {name} is never {value!r}, it has {_shorten(known)}")
+                    raise DatasetError(
+                        f"where: {name} is never {value!r}, it has {_shorten(known)}"
+                    )
 
         def keep(row: Row) -> bool:
             return all(name not in row or row[name] in values for name, values in wanted.items())
@@ -89,7 +103,7 @@ class Table:
     def values(self, by: tuple[str, ...], value: str) -> Iterator[tuple[tuple[Any, ...], Row]]:
         """Every row that has a `value`, with its position: the entries of the columns `by`."""
         for name in (*by, value):
-            self.distinct(name)                     # names an unknown column
+            self.distinct(name)  # names an unknown column
         if self.columns[value].type == "string":
             raise DatasetError(f"{value} is text, a figure needs a number column")
         for row in self.rows:
@@ -97,19 +111,25 @@ class Table:
                 continue
             key = tuple(row.get(name) for name in by)
             if None in key:
-                raise DatasetError(f"a row with {value} {row[value]} has no {by[key.index(None)]} "
-                                   f"({_position(by, key)})")
+                raise DatasetError(
+                    f"a row with {value} {row[value]} has no {by[key.index(None)]} "
+                    f"({_position(by, key)})"
+                )
             yield key, row
 
-    def reduce(self, by: tuple[str, ...], value: str, band: str = "range") -> dict[tuple[Any, ...], Point]:
+    def reduce(
+        self, by: tuple[str, ...], value: str, band: str = "range"
+    ) -> dict[tuple[Any, ...], Point]:
         """Mean and band over seeds at each distinct `by`. The band is min to max (`range`) or one
         population standard deviation around the mean (`std`)."""
         groups: dict[tuple[Any, ...], dict[str | None, float]] = {}
         for key, row in self.values(by, value):
             seeds, seed = groups.setdefault(key, {}), row.get("seed")
             if seeds and (seed in seeds or seed is None or None in seeds):
-                raise DatasetError(f"{value} has more than one row for {_position(by, key)}, seed {seed}. "
-                                   "Choose one with `where`, or remove the dataset that repeats it")
+                raise DatasetError(
+                    f"{value} has more than one row for {_position(by, key)}, seed {seed}. "
+                    "Choose one with `where`, or remove the dataset that repeats it"
+                )
             seeds[seed] = row[value]
         return {key: _point(seeds, band) for key, seeds in groups.items()}
 
@@ -119,14 +139,20 @@ def _position(by: Iterable[str], key: tuple[Any, ...]) -> str:
 
 
 def _point(seeds: dict[str | None, float], band: str) -> Point:
-    values = np.array(list(seeds.values()), dtype=float)                               # (seeds,)
+    values = np.array(list(seeds.values()), dtype=float)  # (seeds,)
     mean, spread = float(values.mean()), float(values.std())
-    low, high = (mean - spread, mean + spread) if band == "std" else (float(values.min()), float(values.max()))
+    low, high = (
+        (mean - spread, mean + spread)
+        if band == "std"
+        else (float(values.min()), float(values.max()))
+    )
     return Point(seeds, mean, low, high)
 
 
 def _shorten(values: list[Any]) -> str:
-    return ", ".join(map(str, values[:12])) + (f" and {len(values) - 12} more" if len(values) > 12 else "")
+    return ", ".join(map(str, values[:12])) + (
+        f" and {len(values) - 12} more" if len(values) > 12 else ""
+    )
 
 
 def stack(tables: list[Table]) -> Table:
@@ -136,9 +162,13 @@ def stack(tables: list[Table]) -> Table:
         for name, new in table.columns.items():
             old = columns.setdefault(name, new)
             if (old.type, old.unit) != (new.type, new.unit):
-                raise DatasetError(f"datasets disagree on column {name}: "
-                                   f"{old.type} in {old.unit} and {new.type} in {new.unit}")
-    return Table(columns, [row for t in tables for row in t.rows], [maze for t in tables for maze in t.mazes])
+                raise DatasetError(
+                    f"datasets disagree on column {name}: "
+                    f"{old.type} in {old.unit} and {new.type} in {new.unit}"
+                )
+    return Table(
+        columns, [row for t in tables for row in t.rows], [maze for t in tables for maze in t.mazes]
+    )
 
 
 class _Header:
@@ -160,7 +190,9 @@ class _Header:
 
     def get(self, node: dict[str, Any], key: str, kind: type, what: str) -> Any:
         if not isinstance(node.get(key), kind) or not node[key]:
-            self.fail(node, key, f"{what} needs {key!r}, a {'text' if kind is str else kind.__name__}")
+            self.fail(
+                node, key, f"{what} needs {key!r}, a {'text' if kind is str else kind.__name__}"
+            )
         return node[key]
 
 
@@ -168,7 +200,9 @@ def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as error:
-        raise DatasetError(f"{path}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
+        raise DatasetError(
+            f"{path}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}"
+        ) from None
 
 
 def _columns(header: _Header, schema: dict[str, Any]) -> dict[str, Column]:
@@ -179,11 +213,15 @@ def _columns(header: _Header, schema: dict[str, Any]) -> dict[str, Column]:
         name = header.get(field, "name", str, "a field")
         kind, unit, title = field.get("type"), field.get("unit"), field.get("title")
         if kind not in ("string", *PATTERNS):
-            header.fail(field, "type", f"field {name}: type {kind!r} is not string, number or integer")
+            header.fail(
+                field, "type", f"field {name}: type {kind!r} is not string, number or integer"
+            )
         if kind != "string" and (not isinstance(unit, str) or not unit):
             header.fail(field, "name", f"field {name} is a number and needs a unit")
         if kind not in RESERVED.get(name, (kind,)):
-            header.fail(field, "type", f"field {name} is reserved and must be a {RESERVED[name][0]}")
+            header.fail(
+                field, "type", f"field {name} is reserved and must be a {RESERVED[name][0]}"
+            )
         if name in columns:
             header.fail(field, "name", f"field {name} is declared twice")
         if title is not None and not isinstance(title, str):
@@ -197,12 +235,21 @@ def _constants(header: _Header, taken: dict[str, Column]) -> dict[str, Any]:
     if not isinstance(constants, dict):
         header.fail(header.root, "constants", "constants must be an object")
     for name, value in constants.items():
-        if type(value) not in (str, int, float) or value == "" or value in (math.inf, -math.inf) or value != value:
-            header.fail(constants, name, f"constant {name} must be text or a finite number, got {value!r}")
+        if (
+            type(value) not in (str, int, float)
+            or value == ""
+            or value in (math.inf, -math.inf)
+            or value != value
+        ):
+            header.fail(
+                constants, name, f"constant {name} must be text or a finite number, got {value!r}"
+            )
         if name in taken:
             header.fail(constants, name, f"constant {name} is also a column")
         if (kind := _constant(name, value).type) not in RESERVED.get(name, (kind,)):
-            header.fail(constants, name, f"constant {name} is reserved and must be a {RESERVED[name][0]}")
+            header.fail(
+                constants, name, f"constant {name} is reserved and must be a {RESERVED[name][0]}"
+            )
     return constants
 
 
@@ -218,23 +265,27 @@ def _value(text: str, column: Column, place: str) -> Any:
     if not re.fullmatch(PATTERNS[column.type], text) or not math.isfinite(float(text)):
         raise DatasetError(f"{place}: {column.name} {text!r} is not a finite {column.type}")
     if column.type == "integer":
-        return int(text)                            # a float would round large ones
+        return int(text)  # a float would round large ones
     number = float(text)
     if number.is_integer():
-        return int(number)                          # a method 100 is not labelled 100.0
+        return int(number)  # a method 100 is not labelled 100.0
     if column.name in ("x", "y"):
         raise DatasetError(f"{place}: {column.name} {text!r} is not a whole number")
     return number
 
 
-def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tuple[str, dict[str, Any]]]:
+def _rows(
+    path: Path, columns: dict[str, Column], key: list[str]
+) -> Iterator[tuple[str, dict[str, Any]]]:
     """Each row with its `file:line`, checked against the declared columns and the primary key."""
     reader = csv.reader(io.StringIO(_read(path), newline=""), strict=True)
     try:
         names = next(reader, [])
         if sorted(names) != sorted(columns):
-            raise DatasetError(f"{path}:1: the file has the columns {', '.join(names)}, "
-                               f"the header declares {', '.join(columns)}")
+            raise DatasetError(
+                f"{path}:1: the file has the columns {', '.join(names)}, "
+                f"the header declares {', '.join(columns)}"
+            )
         seen: dict[tuple[Any, ...], int] = {}
         for cells in reader:
             if not cells:
@@ -245,10 +296,14 @@ def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tu
             row = {name: _value(text, columns[name], place) for name, text in zip(names, cells)}
             identity = tuple(row[name] for name in key)
             if None in identity:
-                raise DatasetError(f"{place}: {key[identity.index(None)]} is empty and belongs to the primaryKey")
+                raise DatasetError(
+                    f"{place}: {key[identity.index(None)]} is empty and belongs to the primaryKey"
+                )
             if identity in seen:
-                raise DatasetError(f"{place}: repeats the primaryKey of line {seen[identity]} "
-                                   f"({', '.join(f'{name} {part}' for name, part in zip(key, identity))})")
+                raise DatasetError(
+                    f"{place}: repeats the primaryKey of line {seen[identity]} "
+                    f"({', '.join(f'{name} {part}' for name, part in zip(key, identity))})"
+                )
             seen[identity] = reader.line_num
             yield place, row
         if not seen:
@@ -257,7 +312,9 @@ def _rows(path: Path, columns: dict[str, Column], key: list[str]) -> Iterator[tu
         raise DatasetError(f"{path}:{reader.line_num}: {error}") from None
 
 
-def _table(header: _Header, resource: dict[str, Any]) -> tuple[dict[str, Column], list[str], Iterator[Any]]:
+def _table(
+    header: _Header, resource: dict[str, Any]
+) -> tuple[dict[str, Column], list[str], Iterator[Any]]:
     """The columns, the primary key and the rows of a table."""
     name = header.get(resource, "name", str, "a resource")
     path = Path(header.get(resource, "path", str, f"resource {name}"))
@@ -268,10 +325,16 @@ def _table(header: _Header, resource: dict[str, Any]) -> tuple[dict[str, Column]
     key = list(map(str, header.get(schema, "primaryKey", list, "schema")))
     needed = {"x", "y", "kind"} if name == "cells" else {"seed"} & columns.keys()
     if not needed <= columns.keys():
-        header.fail(schema, "fields", f"the cells table needs the columns {', '.join(sorted(needed))}")
+        header.fail(
+            schema, "fields", f"the cells table needs the columns {', '.join(sorted(needed))}"
+        )
     if not set(key) <= columns.keys() or not needed - {"kind"} <= set(key):
-        header.fail(schema, "primaryKey", f"primaryKey {key} must name declared columns"
-                    + "".join(f", {column} among them" for column in sorted(needed - {"kind"})))
+        header.fail(
+            schema,
+            "primaryKey",
+            f"primaryKey {key} must name declared columns"
+            + "".join(f", {column} among them" for column in sorted(needed - {"kind"})),
+        )
     return columns, key, _rows(header.path.parent / path, columns, key)
 
 
@@ -280,13 +343,17 @@ def load(folder: Path) -> Table:
     header = _Header(Path(folder) / HEADER)
     root = header.root
     if root.get("format_version") != VERSION:
-        header.fail(root, "format_version", f"format_version {root.get('format_version')} is unknown, "
-                                            f"this version of wmviz reads {VERSION}")
+        header.fail(
+            root,
+            "format_version",
+            f"format_version {root.get('format_version')} is unknown, "
+            f"this version of wmviz reads {VERSION}",
+        )
     tables = {}
     for resource in header.get(root, "resources", list, "a dataset"):
         if not isinstance(resource, dict):
             header.fail(root, "resources", f"expected an object per resource, got {resource!r}")
-        if "schema" in resource:                    # other resources are attachments
+        if "schema" in resource:  # other resources are attachments
             table = _table(header, resource)
             if resource["name"] in tables:
                 header.fail(resource, "name", f"resource {resource['name']} is declared twice")
@@ -294,15 +361,21 @@ def load(folder: Path) -> Table:
     cell_columns, cell_key, cell_rows = tables.pop("cells", ({}, [], iter(())))
     if len(tables) != 1:
         header.fail(root, "resources", f"expected one table besides cells, got {len(tables)}")
-    (columns, _, data_rows), = tables.values()
-    layout = [name for name in cell_key if name not in ("x", "y")]                     # tells mazes apart
+    ((columns, _, data_rows),) = tables.values()
+    layout = [name for name in cell_key if name not in ("x", "y")]  # tells mazes apart
     if absent := set(layout) - columns.keys():
-        header.fail(root, "resources", f"the key of cells has {', '.join(sorted(absent))}, which the data table lacks")
+        header.fail(
+            root,
+            "resources",
+            f"the key of cells has {', '.join(sorted(absent))}, which the data table lacks",
+        )
     constants = _constants(header, columns | cell_columns)
     mazes: dict[tuple[Any, ...], Cells] = {}
     for place, row in cell_rows:
         if row["kind"] not in CELL_KINDS:
-            raise DatasetError(f"{place}: kind {row['kind']!r} is not one of {', '.join(CELL_KINDS)}")
+            raise DatasetError(
+                f"{place}: kind {row['kind']!r} is not one of {', '.join(CELL_KINDS)}"
+            )
         mazes.setdefault(tuple(row[name] for name in layout), {})[row["x"], row["y"]] = row["kind"]
     rows = []
     for place, values in data_rows:
@@ -332,5 +405,11 @@ def describe(folder: Path) -> dict[str, Any]:
             columns[name] |= {"min": min(values), "max": max(values), "distinct": len(values)}
     kinds = [kind for maze in table.mazes for kind in maze.values()]
     root = json.loads(_read(Path(folder) / HEADER))
-    return {"dataset": str(folder), "rows": len(table.rows), "cells": {k: kinds.count(k) for k in dict.fromkeys(kinds)},
-            "columns": columns, "provenance": root.get("provenance", {}), "sources": root.get("sources", [])}
+    return {
+        "dataset": str(folder),
+        "rows": len(table.rows),
+        "cells": {k: kinds.count(k) for k in dict.fromkeys(kinds)},
+        "columns": columns,
+        "provenance": root.get("provenance", {}),
+        "sources": root.get("sources", []),
+    }

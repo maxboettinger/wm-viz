@@ -1,13 +1,14 @@
 """The contract of `wmviz check` and `wmviz draw`, through the command line only."""
+
 import ast
 import json
 import re
 from pathlib import Path
 
 import pytest
+from dataset_files import curves, dataset, figure, maps, quoted
 from typer.testing import CliRunner
 
-from dataset_files import curves, dataset, figure, maps, quoted
 from wmviz.cli import app
 
 ROOT = Path(__file__).parent.parent
@@ -34,18 +35,34 @@ def refused(code, *args):
 
 
 def test_check_lists_columns_and_values(tmp_path):
-    folder = curves(tmp_path / "data", constants={"env": "Rooms"}, provenance={"commit": "abc"},
-                    sources=[{"title": "Synthetic"}], colour_of_the_day="green")
+    folder = curves(
+        tmp_path / "data",
+        constants={"env": "Rooms"},
+        provenance={"commit": "abc"},
+        sources=[{"title": "Synthetic"}],
+        colour_of_the_day="green",
+    )
     report = answer("check", folder)
     assert report["dataset"] == str(folder)
-    assert report["rows"] == 18                                       # the 6 rows with the seed `mean` are skipped
-    assert report["provenance"] == {"commit": "abc"} and report["sources"] == [{"title": "Synthetic"}]
+    assert report["rows"] == 18  # the 6 rows with the seed `mean` are skipped
+    assert report["provenance"] == {"commit": "abc"} and report["sources"] == [
+        {"title": "Synthetic"}
+    ]
     assert report["columns"] == {
         "arm": {"type": "string", "values": ["none", "rnd"]},
-        "step": {"type": "number", "unit": "steps", "title": "Environment steps", "values": [0, 100, 200]},
+        "step": {
+            "type": "number",
+            "unit": "steps",
+            "title": "Environment steps",
+            "values": [0, 100, 200],
+        },
         "seed": {"type": "string", "values": ["0", "1", "2"]},
-        "return": {"type": "number", "unit": "points", "title": "Average return",
-                   "values": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]},
+        "return": {
+            "type": "number",
+            "unit": "points",
+            "title": "Average return",
+            "values": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        },
         "env": {"type": "string", "values": ["Rooms"]},
     }
 
@@ -53,8 +70,14 @@ def test_check_lists_columns_and_values(tmp_path):
 def test_check_summarises_long_number_columns_and_counts_cells(tmp_path):
     rows = [{"arm": "a", "step": step, "seed": "0", "return": step / 2} for step in range(100)]
     report = answer("check", dataset(tmp_path / "long", rows, ["arm", "step", "seed"]))
-    assert report["columns"]["step"] == {"type": "number", "unit": "steps", "title": "Environment steps",
-                                         "min": 0, "max": 99, "distinct": 100}
+    assert report["columns"]["step"] == {
+        "type": "number",
+        "unit": "steps",
+        "title": "Environment steps",
+        "min": 0,
+        "max": 99,
+        "distinct": 100,
+    }
     assert report["cells"] == {}
     report = answer("check", maps(tmp_path / "maps"))
     assert report["cells"] == {"start": 1, "floor": 16, "door": 1, "goal": 1}
@@ -62,22 +85,70 @@ def test_check_summarises_long_number_columns_and_counts_cells(tmp_path):
 
 BROKEN = {
     # name: (file, text to replace, replacement, words the message must contain)
-    "version": ("datapackage.json", '"format_version": 1', '"format_version": 2', ["datapackage.json:2", "format_version 2"]),
-    "json": ("datapackage.json", '"format_version": 1,', '"format_version": 1', ["datapackage.json:3"]),
-    "unit": ("datapackage.json", '"unit": "points",', "", ["datapackage.json:25", "return", "unit"]),
-    "type": ("datapackage.json", '"type": "number"', '"type": "boolean"', ["datapackage.json", "step", "boolean"]),
-    "seed type": ("datapackage.json", '"name": "seed",\n      "type": "string"',
-                  '"name": "seed",\n      "type": "integer",\n      "unit": "1"', ["seed", "string"]),
+    "version": (
+        "datapackage.json",
+        '"format_version": 1',
+        '"format_version": 2',
+        ["datapackage.json:2", "format_version 2"],
+    ),
+    "json": (
+        "datapackage.json",
+        '"format_version": 1,',
+        '"format_version": 1',
+        ["datapackage.json:3"],
+    ),
+    "unit": (
+        "datapackage.json",
+        '"unit": "points",',
+        "",
+        ["datapackage.json:25", "return", "unit"],
+    ),
+    "type": (
+        "datapackage.json",
+        '"type": "number"',
+        '"type": "boolean"',
+        ["datapackage.json", "step", "boolean"],
+    ),
+    "seed type": (
+        "datapackage.json",
+        '"name": "seed",\n      "type": "string"',
+        '"name": "seed",\n      "type": "integer",\n      "unit": "1"',
+        ["seed", "string"],
+    ),
     "key": ("datapackage.json", '"primaryKey"', '"primary"', ["datapackage.json", "primaryKey"]),
-    "key without seed": ("datapackage.json", '"step",\n     "seed"\n', '"step"\n', ["primaryKey", "seed"]),
-    "path": ("datapackage.json", '"metrics.csv"', '"../metrics.csv"', ["datapackage.json", "../metrics.csv"]),
-    "undeclared": ("metrics.csv", "arm,step,seed,return", "arm,step,seed,score", ["metrics.csv:1", "score"]),
+    "key without seed": (
+        "datapackage.json",
+        '"step",\n     "seed"\n',
+        '"step"\n',
+        ["primaryKey", "seed"],
+    ),
+    "path": (
+        "datapackage.json",
+        '"metrics.csv"',
+        '"../metrics.csv"',
+        ["datapackage.json", "../metrics.csv"],
+    ),
+    "undeclared": (
+        "metrics.csv",
+        "arm,step,seed,return",
+        "arm,step,seed,score",
+        ["metrics.csv:1", "score"],
+    ),
     "nan": ("metrics.csv", "none,0,1,1.0", "none,0,1,nan", ["metrics.csv:3", "return", "nan"]),
     "inf": ("metrics.csv", "none,0,1,1.0", "none,0,1,inf", ["metrics.csv:3", "return", "inf"]),
-    "overflow": ("metrics.csv", "none,0,1,1.0", "none,0,1,1e999", ["metrics.csv:3", "return", "1e999"]),
+    "overflow": (
+        "metrics.csv",
+        "none,0,1,1.0",
+        "none,0,1,1e999",
+        ["metrics.csv:3", "return", "1e999"],
+    ),
     "number": ("metrics.csv", "none,0,1,1.0", "none,0,1,1_0", ["metrics.csv:3", "return", "1_0"]),
-    "integer": ("datapackage.json", '"name": "return",\n      "type": "number"',
-                '"name": "return",\n      "type": "integer"', ["metrics.csv:2", "return", "0.0"]),
+    "integer": (
+        "datapackage.json",
+        '"name": "return",\n      "type": "number"',
+        '"name": "return",\n      "type": "integer"',
+        ["metrics.csv:2", "return", "0.0"],
+    ),
     "short row": ("metrics.csv", "none,0,1,1.0", "none,0,1", ["metrics.csv:3"]),
     "repeated key": ("metrics.csv", "none,0,1,1.0", "none,0,0,1.0", ["metrics.csv:3", "line 2"]),
     "empty key": ("metrics.csv", "none,0,1,1.0", ",0,1,1.0", ["metrics.csv:3", "arm"]),
@@ -153,11 +224,25 @@ def test_draw_accepts_the_generated_compare_figure(tmp_path):
     rows = []
     for rollout in (0, 30):
         for seed, value in (("0", 0.2), ("1", 0.4), ("mean", 0.3)):
-            band = {"coverage_min": 0.2, "coverage_max": 0.4} if seed == "mean" else dict.fromkeys(
-                ("coverage_min", "coverage_max"))
-            rows.append({"arm": "none", "rollout": rollout, "seed": seed, "coverage": value, **band, "success": value})
+            band = (
+                {"coverage_min": 0.2, "coverage_max": 0.4}
+                if seed == "mean"
+                else dict.fromkeys(("coverage_min", "coverage_max"))
+            )
+            rows.append(
+                {
+                    "arm": "none",
+                    "rollout": rollout,
+                    "seed": seed,
+                    "coverage": value,
+                    **band,
+                    "success": value,
+                }
+            )
     folder = dataset(tmp_path / "run", rows, ["arm", "rollout", "seed"])
-    path = figure(folder, """
+    path = figure(
+        folder,
+        """
 kind = "curves"
 data = "."
 x = "rollout"
@@ -173,7 +258,8 @@ line = ":"
 marker = "s"
 [styles.noveld-partial]
 label = "NovelD 0/3"
-""")
+""",
+    )
     out = folder / "compare.png"
     assert answer("draw", path, "--out", out) == {"image": str(out)}
     assert answer("check", folder)["columns"]["coverage_min"]["values"] == []
@@ -184,7 +270,11 @@ def test_draw_accepts_every_option_of_both_kinds(tmp_path):
     quoted(tmp_path / "paper", constants={"variant": "CNN"})
     maps(tmp_path / "mazes")
     look = '[styles.none]\nlabel = "Control"\ncolour = "#394454"\nline = [0, [4, 2, 1, 2]]\nmarker = "s"\n'
-    answer("draw", figure(tmp_path, """
+    answer(
+        "draw",
+        figure(
+            tmp_path,
+            """
 kind = "curves"
 data = ["data", "paper"]
 x = "step"
@@ -198,8 +288,16 @@ title = "Return"
 footer = "Shading shows one standard deviation."
 [where]
 step = [0, 100, 150, 200]
-""" + look, "a.toml"))
-    answer("draw", figure(tmp_path, """
+"""
+            + look,
+            "a.toml",
+        ),
+    )
+    answer(
+        "draw",
+        figure(
+            tmp_path,
+            """
 kind = "maps"
 data = "mazes"
 value = "visits"
@@ -216,24 +314,41 @@ notes = [{ row = "rnd", step = 300, text = "Reaches the second room" }]
 arm = ["none", "rnd"]
 [steps]
 none = [200]
-""" + look, "b.toml"))
+"""
+            + look,
+            "b.toml",
+        ),
+    )
 
 
 def test_draw_names_what_is_wrong_in_the_figure_file(tmp_path):
     curves(tmp_path / "data")
-    for extra, words in (("smooth = 3", ["smooth"]), ('band = "sem"', ["band", "sem"]), ('columns = "2"', ["columns"]),
-                         ("[styles.none]\ncolor = 'red'", ["styles.none", "color"]),
-                         ("[styles.none]\ncolour = 'reddish'", ["styles.none", "reddish"]),
-                         ("[styles.none]\nline = [0, 4]", ["styles.none"])):
+    for extra, words in (
+        ("smooth = 3", ["smooth"]),
+        ('band = "sem"', ["band", "sem"]),
+        ('columns = "2"', ["columns"]),
+        ("[styles.none]\ncolor = 'red'", ["styles.none", "color"]),
+        ("[styles.none]\ncolour = 'reddish'", ["styles.none", "reddish"]),
+        ("[styles.none]\nline = [0, 4]", ["styles.none"]),
+    ):
         message = refused(2, "draw", figure(tmp_path, CURVES + extra))
         assert all(word in message for word in words), message
-    for text, word in (('kind = "pie"', "pie"), ('kind = ["curves"]', "kind"), ("kind = pie", "line 1"), (CURVES.replace('y = "return"', ""), "y")):
+    for text, word in (
+        ('kind = "pie"', "pie"),
+        ('kind = ["curves"]', "kind"),
+        ("kind = pie", "line 1"),
+        (CURVES.replace('y = "return"', ""), "y"),
+    ):
         assert word in refused(2, "draw", figure(tmp_path, text))
 
 
 def test_draw_names_what_is_wrong_in_the_shared_styles(tmp_path):
     curves(tmp_path / "data")
-    for text, word in (("styles = []", "styles"), ("[styles]\nnone = 3", "styles.none"), ("title = 'x'", "title")):
+    for text, word in (
+        ("styles = []", "styles"),
+        ("[styles]\nnone = 3", "styles.none"),
+        ("title = 'x'", "title"),
+    ):
         figure(tmp_path, text, "style.toml")
         message = refused(2, "draw", figure(tmp_path, CURVES))
         assert "style.toml" in message and word in message
@@ -242,10 +357,12 @@ def test_draw_names_what_is_wrong_in_the_shared_styles(tmp_path):
 def test_draw_names_what_is_missing_in_the_data(tmp_path):
     curves(tmp_path / "data")
     maps(tmp_path / "mazes")
-    for text, words in ((CURVES.replace('"return"', '"score"'), ["score"]),
-                        (CURVES + '[where]\narm = "nobody"', ["arm", "nobody"]),
-                        (CURVES.replace('"data"', '"absent"'), ["absent"]),
-                        (MAPS.replace('"data"', '"mazes"') + "[steps]\nnone = [300]", ["none", "300"])):
+    for text, words in (
+        (CURVES.replace('"return"', '"score"'), ["score"]),
+        (CURVES + '[where]\narm = "nobody"', ["arm", "nobody"]),
+        (CURVES.replace('"data"', '"absent"'), ["absent"]),
+        (MAPS.replace('"data"', '"mazes"') + "[steps]\nnone = [300]", ["none", "300"]),
+    ):
         message = refused(1, "draw", figure(tmp_path, text))
         assert all(word in message for word in words), message
 
@@ -273,7 +390,10 @@ def test_the_examples_on_the_format_page_work(tmp_path):
         path.write_text(text)
     folders = {path.parent for path in tmp_path.rglob("datapackage.json")}
     figures = [path for path in tmp_path.rglob("*.toml") if path.name != "style.toml"]
-    assert len(folders) == 3 and {path.read_text().split('"')[1] for path in figures} == {"curves", "maps"}
+    assert len(folders) == 3 and {path.read_text().split('"')[1] for path in figures} == {
+        "curves",
+        "maps",
+    }
     for folder in folders:
         answer("check", folder)
     for path in figures:
@@ -283,14 +403,31 @@ def test_the_examples_on_the_format_page_work(tmp_path):
 def code_lines(path):
     """Lines that are not blank, a comment or part of a docstring."""
     source = path.read_text()
-    documented = [node for node in ast.walk(ast.parse(source))
-                  if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) and ast.get_docstring(node)]
-    prose = {line for node in documented for line in range(node.body[0].lineno, node.body[0].end_lineno + 1)}
-    return sum(1 for number, line in enumerate(source.splitlines(), start=1)
-               if line.strip() and not line.strip().startswith("#") and number not in prose)
+    documented = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) and ast.get_docstring(node)
+    ]
+    prose = {
+        line
+        for node in documented
+        for line in range(node.body[0].lineno, node.body[0].end_lineno + 1)
+    }
+    return sum(
+        1
+        for number, line in enumerate(source.splitlines(), start=1)
+        if line.strip() and not line.strip().startswith("#") and number not in prose
+    )
 
 
 def test_the_figure_modules_stay_small():
     package = ROOT / "wmviz"
     names = ("dataset.py", "options.py", "figure.py", "style.py")
-    assert sum(map(code_lines, [*(package / name for name in names), *(package / "kinds").glob("*.py")])) <= 1300
+    assert (
+        sum(
+            map(
+                code_lines, [*(package / name for name in names), *(package / "kinds").glob("*.py")]
+            )
+        )
+        <= 1300
+    )

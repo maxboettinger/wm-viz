@@ -74,7 +74,8 @@ def test_episode_rejects_wrong_format_version(run_dir, tmp_path):
     src = idx.path_of(idx.by_id(0))
     with np.load(src) as z:
         data = {k: z[k] for k in z.files}
-    meta = json.loads(str(data["meta"])); meta["format_version"] = 2
+    meta = json.loads(str(data["meta"]))
+    meta["format_version"] = 2
     data["meta"] = json.dumps(meta)
     bad = tmp_path / "bad.npz"
     np.savez(bad, **data)

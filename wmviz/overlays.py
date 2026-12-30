@@ -1,5 +1,6 @@
 """Trail and heatmap overlays (spec §4). Trail = one cylinder per moved step (colour = time via
 Object.color); heatmap = floor-tile Object.color keyframed from cumulative visit counts."""
+
 from __future__ import annotations
 
 import math
@@ -8,7 +9,13 @@ import bpy
 
 from .aggregate import cumulative_visit_counts
 from .animate import AnimConfig, step_frame
-from .scene.base import keyframe_hidden, link_only, make_object_color_material, new_collection, set_interpolation
+from .scene.base import (
+    keyframe_hidden,
+    link_only,
+    make_object_color_material,
+    new_collection,
+    set_interpolation,
+)
 from .scene.minigrid import SceneObjects, cell_center
 from .trace.reader import Episode
 
@@ -32,7 +39,9 @@ def heat_color(u: float):
     return _ramp(_HEAT, u)
 
 
-def add_trail(sc: SceneObjects, ep: Episode, cfg: AnimConfig, radius: float = 0.06, z: float = 0.12) -> list[bpy.types.Object]:
+def add_trail(
+    sc: SceneObjects, ep: Episode, cfg: AnimConfig, radius: float = 0.06, z: float = 0.12
+) -> list[bpy.types.Object]:
     col = new_collection("Trail")
     mat = make_object_color_material("Trail")
     segs = []
@@ -48,8 +57,9 @@ def add_trail(sc: SceneObjects, ep: Episode, cfg: AnimConfig, radius: float = 0.
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z)
         # a cylinder's axis is local Z; rotation (π/2, 0, yaw) maps Z → (sin yaw, −cos yaw, 0)
         yaw = math.atan2(dx, -dy)
-        bpy.ops.mesh.primitive_cylinder_add(radius=radius, depth=length, location=mid,
-                                            rotation=(math.pi / 2, 0.0, yaw), vertices=12)
+        bpy.ops.mesh.primitive_cylinder_add(
+            radius=radius, depth=length, location=mid, rotation=(math.pi / 2, 0.0, yaw), vertices=12
+        )
         seg = bpy.context.active_object
         seg.name = f"Trail_{t:05d}"
         seg.data.materials.append(mat)

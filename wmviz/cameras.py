@@ -4,6 +4,7 @@ Static presets (topdown, iso) frame the layout and need no episode; moving prese
 (follow, fpv, orbit) are keyframed at `step_frame(t)` for every state of an Episode.
 fpv follows `cfg.discrete`, follow is EMA-smoothed and eased, orbit is linear.
 """
+
 from __future__ import annotations
 
 import math
@@ -75,7 +76,7 @@ def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig)
         look_at(cam, centre)
         return cam
 
-    assert ep is not None                           # the static presets have returned above
+    assert ep is not None  # the static presets have returned above
     if preset == "orbit":
         cam.data.lens = 35
         r = 1.1 * size
@@ -93,7 +94,7 @@ def add_camera(preset: str, layout: Layout, ep: Episode | None, cfg: AnimConfig)
         for t in range(ep.length + 1):
             x, y = (int(v) for v in ep.agent_pos[t])
             cam.location = cell_center(x, y, EYE_Z)
-            cam.rotation_euler = (math.pi / 2, 0.0, yaws[t] - math.pi / 2)   # yaw 0 looks along +X
+            cam.rotation_euler = (math.pi / 2, 0.0, yaws[t] - math.pi / 2)  # yaw 0 looks along +X
             _key_pose(cam, step_frame(t, cfg))
         set_interpolation(cam, cfg.discrete)
         return cam

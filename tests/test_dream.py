@@ -1,4 +1,5 @@
 """Dream episodes: reader block, panels, compositing (no bpy)."""
+
 import numpy as np
 
 from wmviz.render import RenderConfig, compose_frame, dream_panels
@@ -14,7 +15,9 @@ def _dream(run_dir):
 def test_reader_exposes_dream_block(run_dir):
     _, row, ep = _dream(run_dir)
     assert ep.dream is not None and ep.dream["dream_start"] == 2
-    assert ep.dream["dream_frames"].shape[0] == ep.length + 2 and ep.dream["recon_frames"].shape == (2, 8, 8, 3)
+    assert ep.dream["dream_frames"].shape[0] == ep.length + 2 and ep.dream[
+        "recon_frames"
+    ].shape == (2, 8, 8, 3)
     assert ep.obs.shape == (ep.length + 1, 8, 8, 3) and row.seed == 42
 
 
@@ -36,14 +39,18 @@ def test_compose_frame_pip_and_split(run_dir, tmp_path):
     cfg = RenderConfig(out=tmp_path / "x.mp4", dream_layout="pip")
     tracking = compose_frame([base], ep, row, 1, cfg)
     dreaming = compose_frame([base], ep, row, 3, cfg)
-    assert tracking.shape == base.shape and tracking.max() == 255       # white inset border while tracking
-    assert (dreaming[:, :, 0] == 255).sum() < (tracking[:, :, 0] == 255).sum()   # black border while dreaming
+    assert (
+        tracking.shape == base.shape and tracking.max() == 255
+    )  # white inset border while tracking
+    assert (dreaming[:, :, 0] == 255).sum() < (
+        tracking[:, :, 0] == 255
+    ).sum()  # black border while dreaming
     cfg = RenderConfig(out=tmp_path / "x.mp4", dream_layout="split")
     out = compose_frame([base], ep, row, 3, cfg)
     assert out.shape[0] == 216 and out.shape[1] > 384 + 100
-    assert (out[:, 384:390] == 0).all()                                  # black divider while dreaming
+    assert (out[:, 384:390] == 0).all()  # black divider while dreaming
     out = compose_frame([base], ep, row, 1, cfg)
-    assert (out[:, 384:390] == 255).all()                                # white divider while tracking
+    assert (out[:, 384:390] == 255).all()  # white divider while tracking
 
 
 def test_non_dream_episode_is_untouched(run_dir, tmp_path):

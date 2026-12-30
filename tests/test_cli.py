@@ -23,7 +23,9 @@ def test_runs_survives_a_degraded_run(logs_dir):
     take down the whole `runs` table — it gets '?' cells and a note."""
     broken = logs_dir / "broken" / "trace"
     broken.mkdir(parents=True)
-    (broken / "index.csv").write_text((logs_dir / "p2e-doorkey6x6-s0" / "trace" / "index.csv").read_text())
+    (broken / "index.csv").write_text(
+        (logs_dir / "p2e-doorkey6x6-s0" / "trace" / "index.csv").read_text()
+    )
     r = _inv(logs_dir, "runs")
     assert r.exit_code == 0
     assert "p2e-doorkey6x6-s0" in r.stdout and "broken" in r.stdout
@@ -153,8 +155,10 @@ def test_pick_actor_latest(logs_dir):
 
 
 def test_render_target_resolution_errors(logs_dir, monkeypatch):
-    monkeypatch.setattr(wmviz.cli, "_need_bpy", lambda: None)      # `render` checks bpy first; not under test here
-    stop = ("--save-blend", "x.blend", "--no-render")        # never reached: TARGET errors fire first
+    monkeypatch.setattr(
+        wmviz.cli, "_need_bpy", lambda: None
+    )  # `render` checks bpy first; not under test here
+    stop = ("--save-blend", "x.blend", "--no-render")  # never reached: TARGET errors fire first
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0", *stop)
     assert r.exit_code == 2 and "selector" in r.stdout
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0", "--best-return", "--most-cells", *stop)
@@ -165,17 +169,24 @@ def test_render_target_resolution_errors(logs_dir, monkeypatch):
 
 def test_render_default_camera_is_fpv_for_dream_episodes(logs_dir, monkeypatch):
     import typer
+
     import wmviz.cli
+
     seen = []
 
     def spy(idx, row, out, **kw):
         seen.append(kw["camera"])
         raise typer.Exit(0)
 
-    monkeypatch.setattr(wmviz.cli, "_need_bpy", lambda: None)      # the spy stops before anything renders
+    monkeypatch.setattr(
+        wmviz.cli, "_need_bpy", lambda: None
+    )  # the spy stops before anything renders
     monkeypatch.setattr(wmviz.cli, "_render_options", spy)
-    for args in (("p2e-doorkey6x6-s0/ep000001",), ("p2e-doorkey6x6-s0/ep000006",),
-                 ("p2e-doorkey6x6-s0/ep000006", "--camera", "iso")):
+    for args in (
+        ("p2e-doorkey6x6-s0/ep000001",),
+        ("p2e-doorkey6x6-s0/ep000006",),
+        ("p2e-doorkey6x6-s0/ep000006", "--camera", "iso"),
+    ):
         assert _inv(logs_dir, "render", *args).exit_code == 0
     assert seen == ["topdown", "fpv", "iso"]
 
@@ -197,6 +208,7 @@ def test_render_option_validation_exits_2(logs_dir, tmp_path, monkeypatch):
 
 def test_render_reports_missing_bpy_or_runs(logs_dir, tmp_path, monkeypatch):
     import builtins
+
     real_import = builtins.__import__
 
     def fake_import(name, *a, **k):
@@ -215,8 +227,11 @@ def test_render_module_imports_without_bpy():
     blocked `bpy` doesn't leak into this process's module cache."""
     import subprocess
     import sys
-    code = ("import sys; sys.modules['bpy'] = None; sys.modules['mathutils'] = None; "
-            "import wmviz.cli, wmviz.render; print(wmviz.render.RenderConfig(out='x.mp4').resolution)")
+
+    code = (
+        "import sys; sys.modules['bpy'] = None; sys.modules['mathutils'] = None; "
+        "import wmviz.cli, wmviz.render; print(wmviz.render.RenderConfig(out='x.mp4').resolution)"
+    )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "(1920, 1080)"

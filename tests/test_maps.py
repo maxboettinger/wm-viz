@@ -1,8 +1,9 @@
 """Map figures, read back from the matplotlib artists."""
+
 import numpy as np
 import pytest
-
 from dataset_files import cells, dataset, figure, map_rows, maps
+
 from wmviz.dataset import DatasetError
 from wmviz.figure import build
 from wmviz.kinds.maps import _positions, _short
@@ -12,11 +13,13 @@ BASE = 'kind = "maps"\ndata = "data"\nvalue = "visits"\nrow = "arm"\n'
 
 def tiles(fig):
     """`method step` -> axes of a map."""
-    return {axis.get_label(): axis for axis in fig.axes if axis.images and axis.get_label() != "maze"}
+    return {
+        axis.get_label(): axis for axis in fig.axes if axis.images and axis.get_label() != "maze"
+    }
 
 
 def values(axis):
-    return axis.images[0].get_array()                                 # (H, W), masked where blank
+    return axis.images[0].get_array()  # (H, W), masked where blank
 
 
 def test_cells_show_the_mean_over_seeds_and_blank_ones_are_masked(tmp_path):
@@ -25,9 +28,9 @@ def test_cells_show_the_mean_over_seeds_and_blank_ones_are_masked(tmp_path):
     assert list(shown) == ["none 100", "none 200", "rnd 100", "rnd 300"]
     image = values(shown["none 100"])
     assert image.shape == (3, 7)
-    assert image[:, 0].tolist() == [1.5, 2.5, 3.5]                    # (1 + 2) / 2 + y
-    assert image.mask[:, 2:].all() and not image.mask[:, :2].any()    # zero visits are blank
-    assert values(shown["rnd 300"]).mask[0, 3]                      # a wall
+    assert image[:, 0].tolist() == [1.5, 2.5, 3.5]  # (1 + 2) / 2 + y
+    assert image.mask[:, 2:].all() and not image.mask[:, :2].any()  # zero visits are blank
+    assert values(shown["rnd 300"]).mask[0, 3]  # a wall
     assert shown["none 100"].texts[0].get_text() == "100 steps"
 
 
@@ -36,9 +39,13 @@ def test_outlines_follow_rooms_and_doors(tmp_path):
     axis = next(iter(tiles(build(figure(tmp_path, BASE))).values()))
     (outline,) = axis.collections
     sides = {tuple(map(tuple, path.vertices.tolist())) for path in outline.get_paths()}
-    assert len(sides) == 11 + 11 + 4                                  # two 3x3 rooms without the door side, one door
-    assert {((2.5, 0.5), (2.5, 1.5)), ((3.5, 0.5), (3.5, 1.5)), ((2.5, 0.5), (3.5, 0.5))} <= sides     # the door
-    assert ((0.5, 0.5), (0.5, 1.5)) not in sides                      # two floor cells of a room
+    assert len(sides) == 11 + 11 + 4  # two 3x3 rooms without the door side, one door
+    assert {
+        ((2.5, 0.5), (2.5, 1.5)),
+        ((3.5, 0.5), (3.5, 1.5)),
+        ((2.5, 0.5), (3.5, 0.5)),
+    } <= sides  # the door
+    assert ((0.5, 0.5), (0.5, 1.5)) not in sides  # two floor cells of a room
     marks = {line.get_marker(): (line.get_xdata()[0], line.get_ydata()[0]) for line in axis.lines}
     assert marks == {"^": (0, 0), "s": (6, 1)}
 
@@ -48,7 +55,7 @@ def test_colour_scales(tmp_path, scale):
     maps(tmp_path / "data")
     fig = build(figure(tmp_path, BASE + f'scale = "{scale}"'))
     limits = {name: axis.images[0].get_clim() for name, axis in tiles(fig).items()}
-    top = {"none": 7.0 if scale == "row" else 10.5, "rnd": 10.5}      # 3.5 * step / 100
+    top = {"none": 7.0 if scale == "row" else 10.5, "rnd": 10.5}  # 3.5 * step / 100
     assert limits == {name: (0, top[name.split()[0]]) for name in limits}
     bars = [axis for axis in fig.axes if axis.get_label().endswith("scale") or axis.get_ylabel()]
     assert len(bars) == (1 if scale == "shared" else 2)
@@ -64,7 +71,9 @@ def test_step_lists_per_method(tmp_path):
 
 def test_a_method_without_rows_gets_empty_maps(tmp_path):
     maps(tmp_path / "data")
-    fig = build(figure(tmp_path, BASE + '[styles.none]\n[styles.deir]\nlabel = "DEIR 0/3"\n[styles.rnd]'))
+    fig = build(
+        figure(tmp_path, BASE + '[styles.none]\n[styles.deir]\nlabel = "DEIR 0/3"\n[styles.rnd]')
+    )
     shown = tiles(fig)
     empty = [axis for name, axis in shown.items() if name.startswith("deir")]
     assert len(empty) == 3 and all(values(axis).mask.all() and axis.collections for axis in empty)
@@ -77,14 +86,16 @@ def test_only_empty_values_draw_outlines_without_a_scale(tmp_path):
     dataset(tmp_path / "data", rows, ["arm", "step", "x", "y", "seed"], cells())
     fig = build(figure(tmp_path, BASE))
     assert all(values(axis).mask.all() for axis in tiles(fig).values())
-    assert len(fig.axes) == 2 + 4                                     # labels and maps, no colour bar
+    assert len(fig.axes) == 2 + 4  # labels and maps, no colour bar
 
 
 def test_an_arrow_keeps_time_order_and_never_overlaps():
     steps = {"rnd": [160, 2500, 9800], "bebold": [259, 1700, 2800, 4600]}
     places = _positions(steps, arrow=True)
     ordered = sorted(places, key=lambda key: key[1])
-    assert [places[key] for key in ordered] == sorted(places.values()) and len(set(places.values())) == 7
+    assert [places[key] for key in ordered] == sorted(places.values()) and len(
+        set(places.values())
+    ) == 7
     for name, row in steps.items():
         assert min(np.diff([places[name, step] for step in row])) >= 1
     shared = _positions({"a": [1, 2], "b": [1, 2]}, arrow=True)
@@ -93,16 +104,29 @@ def test_an_arrow_keeps_time_order_and_never_overlaps():
 
 def test_nothing_overlaps_with_arrow_maze_and_notes(tmp_path):
     maps(tmp_path / "data")
-    fig = build(figure(tmp_path, BASE + 'arrow = true\nmaze = true\n[[notes]]\nrow = "rnd"\nstep = 300\n'
-                                        'text = "A remark that is longer than one line of the map"\n'))
+    fig = build(
+        figure(
+            tmp_path,
+            BASE + 'arrow = true\nmaze = true\n[[notes]]\nrow = "rnd"\nstep = 300\n'
+            'text = "A remark that is longer than one line of the map"\n',
+        )
+    )
     fig.draw_without_rendering()
-    boxes = [axis.get_window_extent() for axis in fig.axes if not axis.get_label().startswith("arrow")]
+    boxes = [
+        axis.get_window_extent() for axis in fig.axes if not axis.get_label().startswith("arrow")
+    ]
     texts = [text.get_window_extent() for axis in fig.axes for text in axis.texts]
     for group in (boxes, texts):
         for i, box in enumerate(group):
             assert not any(box.overlaps(other) for other in group[:i])
     (arrow,) = [axis for axis in fig.axes if axis.get_label() == "arrow 0"]
-    assert [text.get_text() for text in arrow.texts] == ["100", "200", "100", "300", "Environment\nsteps"]
+    assert [text.get_text() for text in arrow.texts] == [
+        "100",
+        "200",
+        "100",
+        "300",
+        "Environment\nsteps",
+    ]
     note = tiles(fig)["rnd 300"].texts[0]
     area = tiles(fig)["rnd 300"].get_window_extent()
     box = note.get_window_extent()
@@ -113,10 +137,17 @@ def test_nothing_overlaps_with_arrow_maze_and_notes(tmp_path):
 def test_the_cells_key_tells_mazes_apart(tmp_path):
     def two(rows):
         """The rows for layout a, and those of the left room for layout b."""
-        return [row | {"layout": name} for name in "ab" for row in rows if name == "a" or row["x"] < 3]
+        return [
+            row | {"layout": name} for name in "ab" for row in rows if name == "a" or row["x"] < 3
+        ]
 
-    dataset(tmp_path / "data", two(map_rows()), ["arm", "step", "x", "y", "seed", "layout"],
-            two(cells()), ["layout", "x", "y"])
+    dataset(
+        tmp_path / "data",
+        two(map_rows()),
+        ["arm", "step", "x", "y", "seed", "layout"],
+        two(cells()),
+        ["layout", "x", "y"],
+    )
     with pytest.raises(DatasetError, match="2 mazes"):
         build(figure(tmp_path, BASE))
     fig = build(figure(tmp_path, BASE + '[where]\nlayout = "b"'))
@@ -127,7 +158,9 @@ def test_a_filter_drops_the_maze_of_a_stacked_dataset_with_its_rows(tmp_path):
     left = [cell for cell in cells() if cell["x"] < 3]
     for name, maze in (("a", cells()), ("b", left)):
         rows = [row | {"layout": name} for row in map_rows() if name == "a" or row["x"] < 3]
-        dataset(tmp_path / name, rows, ["arm", "step", "x", "y", "seed"], maze)        # `cells` has no layout column
+        dataset(
+            tmp_path / name, rows, ["arm", "step", "x", "y", "seed"], maze
+        )  # `cells` has no layout column
     path = figure(tmp_path, BASE.replace('"data"', '["a", "b"]') + '[where]\nlayout = "b"')
     assert values(next(iter(tiles(build(path)).values()))).shape == (3, 3)
 
@@ -150,6 +183,12 @@ def test_values_outside_the_maze_and_notes_without_a_map_are_errors(tmp_path):
 
 def test_step_labels_tell_steps_apart():
     assert [_short(step, {"a": [step]}) for step in (0, 30, 160000, 999999, 2.5e6, 1e9)] == [
-        "0", "30", "160K", "1M", "2.5M", "1B"]
+        "0",
+        "30",
+        "160K",
+        "1M",
+        "2.5M",
+        "1B",
+    ]
     close = {"a": [1000000, 1004000]}
     assert [_short(step, close) for step in close["a"]] == ["1M", "1.004M"]

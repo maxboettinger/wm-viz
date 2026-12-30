@@ -1,4 +1,5 @@
 """wmviz/compose.py — PIL/numpy post-processing (no bpy)."""
+
 import numpy as np
 
 from wmviz.compose import hstack, hud, label, pip, split, to_rgb, upscale, vstack
@@ -26,14 +27,14 @@ def test_vstack_shape():
 def test_label_adds_a_bar_with_text():
     out = label(_img(10, 40, 0), "step 12", height=12)
     assert out.shape == (22, 40, 3)
-    assert out[:12].max() > 100 and (out[12:] == 0).all()    # text pixels in the bar, image untouched
+    assert out[:12].max() > 100 and (out[12:] == 0).all()  # text pixels in the bar, image untouched
 
 
 def test_hud_draws_in_a_corner_only():
     base = _img(60, 120, 0)
     out = hud(base, ["step 3/10", "return 0.0"], corner="tl")
     assert out.shape == base.shape and out[:30, :60].max() > 0
-    assert (out[:, 150:] == 0).all() and (out[62:, :] == 0).all()      # box stays in the top-left
+    assert (out[:, 150:] == 0).all() and (out[62:, :] == 0).all()  # box stays in the top-left
 
 
 def test_upscale_nearest():
@@ -43,10 +44,16 @@ def test_upscale_nearest():
 
 def test_pip_places_insets_in_the_corner():
     base = _img(100, 200, 0)
-    out = pip(base, [(_img(8, 8, 200), "real"), (_img(8, 8, 100), "dream")], corner="tr", frac=0.2, border=(255, 0, 0))
+    out = pip(
+        base,
+        [(_img(8, 8, 200), "real"), (_img(8, 8, 100), "dream")],
+        corner="tr",
+        frac=0.2,
+        border=(255, 0, 0),
+    )
     assert out.shape == base.shape
     assert out[:40, 100:].max() == 255 and (out[60:, :100] == 0).all()
-    assert (out[:, :, 0] == 255).sum() > (out[:, :, 1] == 255).sum()        # red border pixels present
+    assert (out[:, :, 0] == 255).sum() > (out[:, :, 1] == 255).sum()  # red border pixels present
 
 
 def test_split_upscales_right_and_colours_divider():
@@ -58,24 +65,28 @@ def test_split_upscales_right_and_colours_divider():
 def test_pip_border_px_zero_keeps_inset_pixels():
     inset = np.full((8, 8, 3), 200, dtype=np.uint8)
     out = pip(_img(100, 200, 0), [(inset, "r")], corner="tr", frac=0.2, border_px=0)
-    assert (out == 200).any()   # inset pixel value survives instead of being erased to the border colour
+    assert (
+        out == 200
+    ).any()  # inset pixel value survives instead of being erased to the border colour
 
 
 def test_to_rgb_scales_float_01_range():
     out = to_rgb(np.full((4, 4, 3), 0.9, dtype=np.float64))
     assert out.dtype == np.uint8
-    assert out[0, 0, 0] in (229, 230)   # 0.9 * 255, not clipped-then-cast to 0
+    assert out[0, 0, 0] in (229, 230)  # 0.9 * 255, not clipped-then-cast to 0
 
 
 def test_label_offset_scales_with_font_size():
     for height in (12, 40):
         out = label(_img(10, 60, 0), "g", height=height)
         bar = out[:height]
-        assert bar.max() > 100                       # text renders inside the bar
-        assert (out[height:] == 0).all()              # image below untouched
+        assert bar.max() > 100  # text renders inside the bar
+        assert (out[height:] == 0).all()  # image below untouched
         if height == 40:
             ink_rows = np.where((bar > 100).any(axis=(1, 2)))[0]
-            assert ink_rows.min() >= 1 and ink_rows.max() <= height - 2   # background row above and below
+            assert (
+                ink_rows.min() >= 1 and ink_rows.max() <= height - 2
+            )  # background row above and below
 
 
 def test_upscale_and_hud_return_writeable_arrays():

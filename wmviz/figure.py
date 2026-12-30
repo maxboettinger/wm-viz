@@ -1,4 +1,5 @@
 """Turns a figure file into an image: read it, load its datasets, let the kind draw, add title and footer."""
+
 from __future__ import annotations
 
 import tomllib
@@ -41,7 +42,9 @@ def build(path: Path) -> Figure:
     table = stack([load(path.parent / folder) for folder in folders]).where(options.where)
     if not table.rows:
         raise DatasetError("where leaves no rows")
-    figure: Figure = kind.draw(table, options, Style(options.styles, _shared_styles(path.parent / "style.toml")))
+    figure: Figure = kind.draw(
+        table, options, Style(options.styles, _shared_styles(path.parent / "style.toml"))
+    )
     _frame(figure, options.title, options.footer)
     return figure
 
@@ -49,17 +52,29 @@ def build(path: Path) -> Figure:
 def _frame(figure: Figure, title: str | None, footer: str | None) -> None:
     """Title and footer sit outside the figure, so they never touch what the kind drew. `save` widens the page."""
     width, height = figure.get_size_inches()
-    for text, size, y, align, weight in ((title, 13, 1 + 0.08 / height, "bottom", "bold"),
-                                         (footer, 9, -0.08 / height, "top", "normal")):
+    for text, size, y, align, weight in (
+        (title, 13, 1 + 0.08 / height, "bottom", "bold"),
+        (footer, 9, -0.08 / height, "top", "normal"),
+    ):
         if text:
-            figure.text(0.5, y, wrap(text, max(width, 4), size), size=size, weight=weight, ha="center", va=align)
+            figure.text(
+                0.5,
+                y,
+                wrap(text, max(width, 4), size),
+                size=size,
+                weight=weight,
+                ha="center",
+                va=align,
+            )
 
 
 def draw(path: Path, out: Path | None = None) -> Path:
     """Write the figure to `out`, or beside the figure file as a PNG. The suffix of `out` sets the format."""
     out = out or path.with_suffix(".png")
     if out.suffix[1:].lower() not in FigureCanvasBase.get_supported_filetypes():
-        raise FigureError(f"cannot write {out.suffix or 'a file without a suffix'}, use .png, .pdf or .svg")
+        raise FigureError(
+            f"cannot write {out.suffix or 'a file without a suffix'}, use .png, .pdf or .svg"
+        )
     figure = build(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.08)

@@ -1,4 +1,5 @@
 """Turns the tables of a figure file into typed options. An unknown, missing or ill-typed entry is an error."""
+
 from __future__ import annotations
 
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
@@ -25,12 +26,14 @@ class StyleEntry:
 @dataclass(frozen=True, kw_only=True)
 class StyleFile:
     """What a `style.toml` may hold."""
+
     styles: dict[str, StyleEntry] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
 class Options(StyleFile):
     """The options of every kind. A kind adds its own in a subclass."""
+
     kind: str
     data: str | list[str]
     where: dict[str, str | float | list[str | float]] = field(default_factory=dict)
@@ -43,14 +46,21 @@ def parse[T: DataclassInstance](cls: type[T], entries: dict[str, Any], place: st
     known = {f.name: f for f in fields(cls)}
     where = f" in [{place}]" if place else ""
     if unknown := entries.keys() - known.keys():
-        raise FigureError(f"unknown option {', '.join(sorted(unknown))}{where}, known are {', '.join(known)}")
-    missing = [f.name for f in known.values()
-               if f.name not in entries and f.default is MISSING and f.default_factory is MISSING]
+        raise FigureError(
+            f"unknown option {', '.join(sorted(unknown))}{where}, known are {', '.join(known)}"
+        )
+    missing = [
+        f.name
+        for f in known.values()
+        if f.name not in entries and f.default is MISSING and f.default_factory is MISSING
+    ]
     if missing:
         raise FigureError(f"missing option {', '.join(missing)}{where}")
     hints = get_type_hints(cls)
     prefix = f"{place}." if place else ""
-    return cls(**{name: _value(value, hints[name], prefix + name) for name, value in entries.items()})
+    return cls(
+        **{name: _value(value, hints[name], prefix + name) for name, value in entries.items()}
+    )
 
 
 def _value(value: Any, hint: Any, place: str) -> Any:
@@ -70,7 +80,9 @@ def _value(value: Any, hint: Any, place: str) -> Any:
         return {name: _value(item, args[1], f"{place}.{name}") for name, item in value.items()}
     elif is_dataclass(hint) and isinstance(value, dict):
         return parse(hint, value, place)
-    elif type(value) is hint or (hint is float and type(value) is int):          # `true` is not a number
+    elif type(value) is hint or (hint is float and type(value) is int):  # `true` is not a number
         return value
-    expected = " or ".join(map(repr, args)) if origin is Literal else getattr(hint, "__name__", str(hint))
+    expected = (
+        " or ".join(map(repr, args)) if origin is Literal else getattr(hint, "__name__", str(hint))
+    )
     raise FigureError(f"option {place} must be {expected}, got {value!r}")

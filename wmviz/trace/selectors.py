@@ -1,8 +1,9 @@
 """Filter / sort / pick over Index rows. Pure functions; no I/O."""
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from .reader import IndexRow
 
@@ -14,7 +15,15 @@ SORT_KEYS = {
     "episode_id": lambda r: r.episode_id,
     "coverage_pct": lambda r: -1.0 if r.coverage_pct is None else r.coverage_pct,
 }
-SELECTORS = ("best-return", "most-cells", "first-success", "first-door", "first-key", "at-step", "latest")
+SELECTORS = (
+    "best-return",
+    "most-cells",
+    "first-success",
+    "first-door",
+    "first-key",
+    "at-step",
+    "latest",
+)
 
 
 class NoMatch(Exception):
@@ -31,7 +40,7 @@ class Filters:
     before_step: int | None = None
     success: bool | None = None
     min_cells: int | None = None
-    layout: str | None = None          # layout-hash prefix, or "seed:<n>"
+    layout: str | None = None  # layout-hash prefix, or "seed:<n>"
 
 
 def apply_filters(rows: list[IndexRow], f: Filters) -> list[IndexRow]:

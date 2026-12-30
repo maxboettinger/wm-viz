@@ -4,12 +4,13 @@ Carried over from blender-dream's scene.py: world-space brick walls, noise floor
 warm sun + flat sky, AgX. bpy 5.0 gotchas: Action.fcurves is gone (use fcurves()),
 noise/ramp sockets are called "Factor".
 """
+
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import bpy
 
@@ -23,7 +24,7 @@ class Style:
     wall_color1: RGBA = (0.55, 0.35, 0.25, 1)
     wall_color2: RGBA = (0.45, 0.25, 0.18, 1)
     mortar: RGBA = (0.75, 0.72, 0.68, 1)
-    brick_scale: float = 1.2               # bricks are ~0.2 units tall at cell size 1
+    brick_scale: float = 1.2  # bricks are ~0.2 units tall at cell size 1
     floor_dark: RGBA = (0.15, 0.15, 0.17, 1)
     floor_light: RGBA = (0.35, 0.34, 0.32, 1)
     goal_color: RGBA = (1.0, 0.45, 0.1, 1)
@@ -38,6 +39,7 @@ class Style:
 
 
 # ── Scene / animation plumbing ────────────────────────────────────────────────
+
 
 def reset_scene() -> bpy.types.Scene:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -118,6 +120,7 @@ def new_plane(name, center, size, material, collection):
 
 
 # ── Materials ─────────────────────────────────────────────────────────────────
+
 
 def _new_material(name: str):
     mat = bpy.data.materials.new(name)  # bpy 5 creates the node tree (use_nodes is deprecated)
@@ -215,6 +218,7 @@ def make_object_color_material(name: str):
 
 
 # ── Lighting, render settings, files ─────────────────────────────────────────
+
 
 def add_lighting(style: Style) -> None:
     bpy.ops.object.light_add(type="SUN", location=(0, 0, 10))

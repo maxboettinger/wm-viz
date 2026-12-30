@@ -3,6 +3,7 @@
 Contract: wm/docs/superpowers/specs/2026-09-09-run-visualization-design.md §1.
 logs/<run>/trace/index.csv + logs/<run>/trace/episodes/ep_NNNNNN.npz.
 """
+
 from __future__ import annotations
 
 import csv
@@ -17,8 +18,19 @@ import numpy as np
 FORMAT_VERSION = 1
 
 # minigrid.core.constants (copied: wmviz does not depend on minigrid)
-IDX_TO_OBJECT = {0: "unseen", 1: "empty", 2: "wall", 3: "floor", 4: "door", 5: "key",
-                 6: "ball", 7: "box", 8: "goal", 9: "lava", 10: "agent"}
+IDX_TO_OBJECT = {
+    0: "unseen",
+    1: "empty",
+    2: "wall",
+    3: "floor",
+    4: "door",
+    5: "key",
+    6: "ball",
+    7: "box",
+    8: "goal",
+    9: "lava",
+    10: "agent",
+}
 IDX_TO_COLOR = {0: "red", 1: "green", 2: "blue", 3: "purple", 4: "yellow", 5: "grey"}
 
 _REF = re.compile(r"^(?P<run>[^/]+)/(?:ep)?(?P<id>\d+)$")
@@ -27,7 +39,9 @@ _REF = re.compile(r"^(?P<run>[^/]+)/(?:ep)?(?P<id>\d+)$")
 def parse_ref(ref: str) -> tuple[str, int]:
     m = _REF.match(ref.strip())
     if not m:
-        raise ValueError(f"episode reference must look like <run>/ep000123 or <run>/123, got {ref!r}")
+        raise ValueError(
+            f"episode reference must look like <run>/ep000123 or <run>/123, got {ref!r}"
+        )
     return str(m.group("run")), int(m.group("id"))
 
 
@@ -61,17 +75,26 @@ class IndexRow:
     file: str
 
     @classmethod
-    def from_csv(cls, d: dict[str, str]) -> "IndexRow":
+    def from_csv(cls, d: dict[str, str]) -> IndexRow:
         return cls(
-            episode_id=int(d["episode_id"]), phase=d["phase"], actor=d["actor"],
-            env_slot=int(d["env_slot"]), seed=_opt_int(d["seed"]),
-            start_step=int(d["start_step"]), end_step=int(d["end_step"]),
-            length=int(d["length"]), ret=float(d["return"]),
+            episode_id=int(d["episode_id"]),
+            phase=d["phase"],
+            actor=d["actor"],
+            env_slot=int(d["env_slot"]),
+            seed=_opt_int(d["seed"]),
+            start_step=int(d["start_step"]),
+            end_step=int(d["end_step"]),
+            length=int(d["length"]),
+            ret=float(d["return"]),
             success=d["success"] in ("1", "True", "true"),
-            unique_cells=int(d["unique_cells"]), coverage_pct=_opt_float(d["coverage_pct"]),
-            first_key_step=_opt_int(d["first_key_step"]), first_door_step=_opt_int(d["first_door_step"]),
-            first_goal_step=_opt_int(d["first_goal_step"]), rooms_visited=_opt_int(d["rooms_visited"]),
-            layout_hash=d["layout_hash"], file=d["file"],
+            unique_cells=int(d["unique_cells"]),
+            coverage_pct=_opt_float(d["coverage_pct"]),
+            first_key_step=_opt_int(d["first_key_step"]),
+            first_door_step=_opt_int(d["first_door_step"]),
+            first_goal_step=_opt_int(d["first_goal_step"]),
+            rooms_visited=_opt_int(d["rooms_visited"]),
+            layout_hash=d["layout_hash"],
+            file=d["file"],
         )
 
     def ref(self, run_name: str) -> str:
@@ -88,11 +111,13 @@ class Index:
         return self.run_dir.name
 
     @classmethod
-    def load(cls, run_dir: Path | str) -> "Index":
+    def load(cls, run_dir: Path | str) -> Index:
         run_dir = Path(run_dir)
         path = run_dir / "trace" / "index.csv"
         if not path.exists():
-            raise FileNotFoundError(f"no trace/index.csv under {run_dir} — was the run recorded with --trace auto?")
+            raise FileNotFoundError(
+                f"no trace/index.csv under {run_dir} — was the run recorded with --trace auto?"
+            )
         with open(path, newline="") as fh:
             reader = csv.DictReader(fh)
             rows = []
@@ -112,7 +137,9 @@ class Index:
             id_range = f"ids {min(ids)}..{max(ids)}"
         else:
             id_range = "ids none"
-        raise KeyError(f"{self.run_name} has no episode {episode_id} ({len(self.rows)} episodes, {id_range})")
+        raise KeyError(
+            f"{self.run_name} has no episode {episode_id} ({len(self.rows)} episodes, {id_range})"
+        )
 
     def path_of(self, row: IndexRow) -> Path:
         return self.run_dir / "trace" / row.file
@@ -125,7 +152,7 @@ def find_runs(logs_dir: Path | str) -> list[Path]:
 
 @dataclass
 class Layout:
-    grid: np.ndarray                      # (W, H, 3) uint8: object, colour, state
+    grid: np.ndarray  # (W, H, 3) uint8: object, colour, state
     rooms: list[tuple[int, int, int, int]] = field(default_factory=list)
     walls: set[tuple[int, int]] = field(default_factory=set)
     doors: dict[tuple[int, int], str] = field(default_factory=dict)
@@ -142,7 +169,7 @@ class Layout:
         return int(self.grid.shape[1])
 
     @classmethod
-    def from_grid(cls, grid: np.ndarray, rooms: np.ndarray | None = None) -> "Layout":
+    def from_grid(cls, grid: np.ndarray, rooms: np.ndarray | None = None) -> Layout:
         lay = cls(grid=np.asarray(grid, dtype=np.uint8))
         W, H = lay.width, lay.height
         for x in range(W):
@@ -160,7 +187,9 @@ class Layout:
                 elif name == "lava":
                     lay.lava.add((x, y))
         if rooms is not None:
-            lay.rooms = [(int(x), int(y), int(w), int(h)) for x, y, w, h in np.asarray(rooms).reshape(-1, 4)]
+            lay.rooms = [
+                (int(x), int(y), int(w), int(h)) for x, y, w, h in np.asarray(rooms).reshape(-1, 4)
+            ]
         return lay
 
 
@@ -179,7 +208,7 @@ class Episode:
     door_open: np.ndarray
     layout: Layout
     obs: np.ndarray | None = None
-    dream: dict[str, Any] | None = None            # {"dream_start", "dream_frames", "recon_frames"?}
+    dream: dict[str, Any] | None = None  # {"dream_start", "dream_frames", "recon_frames"?}
 
     @property
     def length(self) -> int:
@@ -190,13 +219,15 @@ class Episode:
         return float(self.rewards.sum())
 
     @classmethod
-    def load(cls, path: Path | str) -> "Episode":
+    def load(cls, path: Path | str) -> Episode:
         path = Path(path)
         with np.load(path) as z:
             meta = json.loads(str(z["meta"]))
             v = meta.get("format_version")
             if v != FORMAT_VERSION:
-                raise ValueError(f"trace format {v} not supported by wmviz (expects {FORMAT_VERSION}): {path}")
+                raise ValueError(
+                    f"trace format {v} not supported by wmviz (expects {FORMAT_VERSION}): {path}"
+                )
             if meta.get("env_family") != "minigrid":
                 raise ValueError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
             files = set(z.files)
@@ -207,11 +238,18 @@ class Episode:
                 if "recon_frames" in files:
                     dream["recon_frames"] = z["recon_frames"]
             return cls(
-                path=path, meta=meta,
-                actions=z["actions"], rewards=z["rewards"],
-                terminated=bool(z["terminated"]), truncated=bool(z["truncated"]),
-                agent_pos=z["agent_pos"].astype(np.int64), agent_dir=z["agent_dir"].astype(np.int64),
-                carrying=z["carrying"].astype(np.int64), door_pos=z["door_pos"].astype(np.int64),
-                door_open=z["door_open"].astype(bool), layout=layout,
-                obs=z["obs"] if "obs" in files else None, dream=dream,
+                path=path,
+                meta=meta,
+                actions=z["actions"],
+                rewards=z["rewards"],
+                terminated=bool(z["terminated"]),
+                truncated=bool(z["truncated"]),
+                agent_pos=z["agent_pos"].astype(np.int64),
+                agent_dir=z["agent_dir"].astype(np.int64),
+                carrying=z["carrying"].astype(np.int64),
+                door_pos=z["door_pos"].astype(np.int64),
+                door_open=z["door_open"].astype(bool),
+                layout=layout,
+                obs=z["obs"] if "obs" in files else None,
+                dream=dream,
             )

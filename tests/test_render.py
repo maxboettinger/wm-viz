@@ -1,4 +1,5 @@
 """wmviz/render.py — end-to-end smoke renders (needs bpy; a few seconds each)."""
+
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -64,8 +65,10 @@ def test_short_animation_resumes_and_writes_mp4(tmp_path):
     assert len(paths) == 6 and all(p.exists() for p in paths)
     mtimes = [p.stat().st_mtime_ns for p in paths]
     assert render_frames(cam, frames, cfg.frames_dir("topdown")) == paths
-    assert [p.stat().st_mtime_ns for p in paths] == mtimes             # resumed: nothing re-rendered
-    out = write_mp4((np.zeros((90, 160, 3), np.uint8) for _ in range(6)), tmp_path / "z.mp4", fps=12)
+    assert [p.stat().st_mtime_ns for p in paths] == mtimes  # resumed: nothing re-rendered
+    out = write_mp4(
+        (np.zeros((90, 160, 3), np.uint8) for _ in range(6)), tmp_path / "z.mp4", fps=12
+    )
     assert out.exists() and out.stat().st_size > 0
 
 
@@ -76,7 +79,7 @@ def test_resume_wipes_frames_of_a_different_config(tmp_path):
     def still_shape(cfg, step):
         return iio.imread(render_episode(ep, row, replace(cfg, still=step))).shape
 
-    for step in (0, 1):                                              # frames f00001, f00003
+    for step in (0, 1):  # frames f00001, f00003
         assert still_shape(cfg, step) == (90, 160, 3)
     old = sorted(cfg.frames_dir("topdown").glob("f*.png"))
     assert [p.name for p in old] == ["f00001.png", "f00003.png"]
@@ -106,4 +109,7 @@ def test_render_frames_ignores_tmp_and_empty_files(tmp_path):
     paths = render_frames(bpy.context.scene.camera, [1, 2], d)
     assert [p.name for p in paths] == ["f00001.png", "f00002.png"]
     assert all(p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and p.stat().st_size > 100 for p in paths)
-    assert sorted(q.name for q in d.iterdir()) == ["f00001.png", "f00002.png"]     # no .tmp.png left behind
+    assert sorted(q.name for q in d.iterdir()) == [
+        "f00001.png",
+        "f00002.png",
+    ]  # no .tmp.png left behind

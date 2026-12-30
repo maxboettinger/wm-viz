@@ -2,14 +2,16 @@
 One episode per call; the scene is factory-reset first. Existing frames are skipped so an
 interrupted render resumes — but only frames of the same settings: `<out stem>_frames/render.json`
 holds the RenderConfig fingerprint and a mismatching frames directory is wiped first."""
+
 from __future__ import annotations
 
 import json
 import os
 import shutil
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 import imageio.v2 as iio
 import imageio.v3 as iio3
@@ -48,8 +50,11 @@ class RenderConfig:
     @property
     def anim(self):
         from .animate import AnimConfig
-        return AnimConfig(frames_per_step=PREVIEW_FPS_PER_STEP if self.preview else self.frames_per_step,
-                          discrete=self.discrete)
+
+        return AnimConfig(
+            frames_per_step=PREVIEW_FPS_PER_STEP if self.preview else self.frames_per_step,
+            discrete=self.discrete,
+        )
 
     @property
     def resolution(self) -> tuple[int, int]:
@@ -65,10 +70,17 @@ class RenderConfig:
     def fingerprint(self) -> dict[str, Any]:
         """Everything that changes a rendered PNG (JSON round-trip safe); the key of frame resume."""
         a = self.anim
-        return {"resolution": list(self.resolution), "engine": self.engine, "samples": int(self.samples),
-                "frames_per_step": a.frames_per_step, "discrete": bool(a.discrete),
-                "cameras": list(self.cameras), "trail": bool(self.trail), "heatmap": bool(self.heatmap),
-                "assets": None if self.assets is None else str(self.assets)}
+        return {
+            "resolution": list(self.resolution),
+            "engine": self.engine,
+            "samples": int(self.samples),
+            "frames_per_step": a.frames_per_step,
+            "discrete": bool(a.discrete),
+            "cameras": list(self.cameras),
+            "trail": bool(self.trail),
+            "heatmap": bool(self.heatmap),
+            "assets": None if self.assets is None else str(self.assets),
+        }
 
 
 def prepare_frames_root(cfg: RenderConfig) -> Path:
@@ -119,8 +131,8 @@ def render_frames(cam, frames: Sequence[int], out_dir: Path) -> list[Path]:
     paths = []
     for f in frames:
         path = out_dir / f"f{int(f):05d}.png"
-        if not (path.exists() and path.stat().st_size > 0):     # a 0-byte file is a killed write
-            tmp = path.with_name(path.stem + ".tmp.png")          # never leave a truncated final PNG
+        if not (path.exists() and path.stat().st_size > 0):  # a 0-byte file is a killed write
+            tmp = path.with_name(path.stem + ".tmp.png")  # never leave a truncated final PNG
             scene.frame_set(int(f))
             scene.render.filepath = str(tmp)
             bpy.ops.render.render(write_still=True)
@@ -131,8 +143,10 @@ def render_frames(cam, frames: Sequence[int], out_dir: Path) -> list[Path]:
 
 def hud_lines(ep: Episode, row: IndexRow, t: int) -> list[str]:
     ret = float(ep.rewards[:t].sum()) if t > 0 else 0.0
-    return [f"{ep.meta.get('run_name', '')}/ep{row.episode_id:06d}   {row.phase} · {row.actor}",
-            f"step {t}/{ep.length}   return {ret:.2f}"]
+    return [
+        f"{ep.meta.get('run_name', '')}/ep{row.episode_id:06d}   {row.phase} · {row.actor}",
+        f"step {t}/{ep.length}   return {ret:.2f}",
+    ]
 
 
 def dream_panels(ep: Episode, t: int) -> tuple[np.ndarray | None, np.ndarray | None, bool]:
@@ -151,17 +165,21 @@ def dream_panels(ep: Episode, t: int) -> tuple[np.ndarray | None, np.ndarray | N
     return real, (frames[i] if i < len(frames) else None), True
 
 
-def compose_frame(images: Sequence[np.ndarray], ep: Episode, row: IndexRow, t: int, cfg: RenderConfig) -> np.ndarray:
+def compose_frame(
+    images: Sequence[np.ndarray], ep: Episode, row: IndexRow, t: int, cfg: RenderConfig
+) -> np.ndarray:
     """Side-by-side cameras → dream-vs-reality panels (dream episodes only; white frame while the model
     still tracks the real episode, black once it dreams) → HUD."""
     img = images[0] if len(images) == 1 else hstack(images, gap=6)
     real, model, dreaming = dream_panels(ep, t)
-    if real is not None:                            # a dream episode with observations
+    if real is not None:  # a dream episode with observations
         colour = (0, 0, 0) if dreaming else (255, 255, 255)
         if cfg.dream_layout == "split":
             img = split(img, model if model is not None else real, divider=colour)
         else:
-            insets = [(real, "real obs")] + ([(model, "dream" if dreaming else "recon")] if model is not None else [])
+            insets = [(real, "real obs")] + (
+                [(model, "dream" if dreaming else "recon")] if model is not None else []
+            )
             img = pip(img, insets, corner="tr", frac=0.25, border=colour)
     if cfg.hud:
         img = hud(img, hud_lines(ep, row, t))
@@ -190,6 +208,7 @@ def _compose_from_disk(per_cam: dict[str, list[Path]], ep, row, cfg, frames: Seq
     """Lazily composite one frame at a time from already-rendered per-camera PNGs on disk, so a
     caller consuming this generator never holds more than one composited frame in memory."""
     from .animate import frame_step
+
     for i, f in enumerate(frames):
         imgs = [iio3.imread(per_cam[name][i]) for name in cfg.cameras]
         yield compose_frame(imgs, ep, row, frame_step(f, cfg.anim), cfg)
@@ -203,6 +222,7 @@ def _composited(ep, row, cfg, cams, frames: Sequence[int]):
 def _still_frame(ep: Episode, row: IndexRow, cfg: RenderConfig, cams, step: int) -> np.ndarray:
     """The composited frame of `step` (clamped to the episode) from an already built scene."""
     from .animate import step_frame
+
     f = step_frame(min(max(step, 0), ep.length), cfg.anim)
     return next(iter(_composited(ep, row, cfg, cams, [f])))
 
@@ -222,4 +242,6 @@ def render_episode(ep: Episode, row: IndexRow, cfg: RenderConfig) -> Path:
     if cfg.still is not None:
         iio3.imwrite(out.with_suffix(".png"), _still_frame(ep, row, cfg, cams, cfg.still))
         return out.with_suffix(".png")
-    return write_mp4(_composited(ep, row, cfg, cams, range(1, last + 1)), out.with_suffix(".mp4"), cfg.fps)
+    return write_mp4(
+        _composited(ep, row, cfg, cams, range(1, last + 1)), out.with_suffix(".mp4"), cfg.fps
+    )

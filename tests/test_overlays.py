@@ -1,4 +1,5 @@
 """wmviz/overlays.py — trail and heatmap (needs bpy)."""
+
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +33,11 @@ def _ep():
 
 def test_colour_ramps():
     assert time_color(0.0) != time_color(1.0) and len(time_color(0.5)) == 4
-    assert heat_color(0.0) == (0.0, 0.0, 0.0, 1.0) and heat_color(1.0)[0] == 1.0 and heat_color(1.0)[1] > 0.8
+    assert (
+        heat_color(0.0) == (0.0, 0.0, 0.0, 1.0)
+        and heat_color(1.0)[0] == 1.0
+        and heat_color(1.0)[1] > 0.8
+    )
 
 
 def test_trail_segments_join_cell_centres_and_appear_in_time():
@@ -42,14 +47,20 @@ def test_trail_segments_join_cell_centres_and_appear_in_time():
     sc = build_scene(ep.layout)
     animate(sc, ep, cfg)
     segs = add_trail(sc, ep, cfg)
-    moves = [t for t in range(1, ep.length + 1) if tuple(ep.agent_pos[t]) != tuple(ep.agent_pos[t - 1])]
+    moves = [
+        t for t in range(1, ep.length + 1) if tuple(ep.agent_pos[t]) != tuple(ep.agent_pos[t - 1])
+    ]
     assert len(segs) == len(moves)
     seg, t = segs[0], moves[0]
     a = seg.matrix_world @ Vector((0, 0, -0.5))
     b = seg.matrix_world @ Vector((0, 0, 0.5))
     ends = {tuple(round(v, 2) for v in a), tuple(round(v, 2) for v in b)}
-    x0, y0 = (int(v) for v in ep.agent_pos[t - 1]); x1, y1 = (int(v) for v in ep.agent_pos[t])
-    assert ends == {tuple(round(v, 2) for v in cell_center(x0, y0, 0.12)), tuple(round(v, 2) for v in cell_center(x1, y1, 0.12))}
+    x0, y0 = (int(v) for v in ep.agent_pos[t - 1])
+    x1, y1 = (int(v) for v in ep.agent_pos[t])
+    assert ends == {
+        tuple(round(v, 2) for v in cell_center(x0, y0, 0.12)),
+        tuple(round(v, 2) for v in cell_center(x1, y1, 0.12)),
+    }
     bpy.context.scene.frame_set(step_frame(t, cfg) - 1)
     assert seg.hide_render
     bpy.context.scene.frame_set(step_frame(t, cfg))

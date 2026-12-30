@@ -1,4 +1,5 @@
 """Visit counts per cell for the heatmap overlay. No bpy."""
+
 from __future__ import annotations
 
 import numpy as np

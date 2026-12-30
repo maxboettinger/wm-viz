@@ -1,4 +1,5 @@
 """wmviz/cameras.py — camera presets (needs bpy)."""
+
 from pathlib import Path
 
 import pytest
@@ -92,7 +93,9 @@ def test_fpv_tracks_agent_pose():
         assert cam.location.z == pytest.approx(0.5)
         # view direction equals the agent heading in the XY plane
         view = _view_dir(cam)
-        d = {0: (1, 0), 1: (0, -1), 2: (-1, 0), 3: (0, 1)}[int(ep.agent_dir[t])]     # y already flipped
+        d = {0: (1, 0), 1: (0, -1), 2: (-1, 0), 3: (0, 1)}[
+            int(ep.agent_dir[t])
+        ]  # y already flipped
         assert (round(view.x, 2), round(view.y, 2)) == d
 
 
@@ -121,6 +124,10 @@ def test_orbit_never_spins_the_long_way():
     W, H = ep.layout.width, ep.layout.height
     centre = Vector((W / 2, -H / 2, 0))
     for t in range(ep.length):
-        bpy.context.scene.frame_set(step_frame(t, cfg) + cfg.frames_per_step // 2)   # between two keys
+        bpy.context.scene.frame_set(
+            step_frame(t, cfg) + cfg.frames_per_step // 2
+        )  # between two keys
         to_centre = (centre - cam.location).normalized()
-        assert _view_dir(cam).dot(to_centre) > 0.99, f"orbit camera looks away from the centre after step {t}"
+        assert _view_dir(cam).dot(to_centre) > 0.99, (
+            f"orbit camera looks away from the centre after step {t}"
+        )

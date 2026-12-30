@@ -1,9 +1,10 @@
 """Frame post-processing with PIL/numpy: stacking, labels, HUD, picture-in-picture, split view.
 No bpy — usable for the mpl backend and in tests."""
+
 from __future__ import annotations
 
-from functools import lru_cache
-from typing import Sequence
+from collections.abc import Sequence
+from functools import cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -11,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 RGB = tuple[int, int, int]
 
 
-@lru_cache(maxsize=None)
+@cache
 def _font(size: int = 16):
     for name in ("DejaVuSans.ttf", "Arial.ttf", "Helvetica.ttc"):
         try:
@@ -45,7 +46,7 @@ def hstack(frames: Sequence[np.ndarray], gap: int = 4, gap_color: RGB = (0, 0, 0
     out = _canvas(h, w, gap_color)
     x = 0
     for f in frames:
-        out[: f.shape[0], x: x + f.shape[1]] = f
+        out[: f.shape[0], x : x + f.shape[1]] = f
         x += f.shape[1] + gap
     return out
 
@@ -57,12 +58,14 @@ def vstack(frames: Sequence[np.ndarray], gap: int = 4, gap_color: RGB = (0, 0, 0
     out = _canvas(h, w, gap_color)
     y = 0
     for f in frames:
-        out[y: y + f.shape[0], : f.shape[1]] = f
+        out[y : y + f.shape[0], : f.shape[1]] = f
         y += f.shape[0] + gap
     return out
 
 
-def label(img: np.ndarray, text: str, height: int = 28, bg: RGB = (20, 20, 20), fg: RGB = (240, 240, 240)) -> np.ndarray:
+def label(
+    img: np.ndarray, text: str, height: int = 28, bg: RGB = (20, 20, 20), fg: RGB = (240, 240, 240)
+) -> np.ndarray:
     img = to_rgb(img)
     bar = Image.new("RGB", (img.shape[1], height), bg)
     font_size = max(10, height - 12)
@@ -89,8 +92,14 @@ def upscale(img: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return np.array(Image.fromarray(to_rgb(img)).resize(size, Image.Resampling.NEAREST))
 
 
-def pip(base: np.ndarray, insets: Sequence[tuple[np.ndarray, str]], corner: str = "tr", frac: float = 0.25,
-        border: RGB = (255, 255, 255), border_px: int = 3) -> np.ndarray:
+def pip(
+    base: np.ndarray,
+    insets: Sequence[tuple[np.ndarray, str]],
+    corner: str = "tr",
+    frac: float = 0.25,
+    border: RGB = (255, 255, 255),
+    border_px: int = 3,
+) -> np.ndarray:
     out = to_rgb(base).copy()
     H, W = out.shape[:2]
     side = int(H * frac)
@@ -101,23 +110,28 @@ def pip(base: np.ndarray, insets: Sequence[tuple[np.ndarray, str]], corner: str 
         t = upscale(img, (side, side))
         t = np.pad(t, ((border_px, border_px), (border_px, border_px), (0, 0)), constant_values=0)
         if border_px:
-            t[:border_px], t[-border_px:], t[:, :border_px], t[:, -border_px:] = border, border, border, border
+            t[:border_px], t[-border_px:], t[:, :border_px], t[:, -border_px:] = (
+                border,
+                border,
+                border,
+                border,
+            )
         tiles.append(label(t, text, height=18))
     block = vstack(tiles, gap=4, gap_color=(0, 0, 0))
     bh, bw = block.shape[:2]
     # placement below reserves an 8px margin on the anchored edge only (see x/y below),
     # so that — not a flat 16px on every side — is the real fit constraint.
     if bh + 8 > H or bw + 8 > W:
-        raise ValueError(
-            f"pip: inset block {bw}x{bh} (frac={frac}) does not fit in base {W}x{H}"
-        )
+        raise ValueError(f"pip: inset block {bw}x{bh} (frac={frac}) does not fit in base {W}x{H}")
     x = W - bw - 8 if "r" in corner else 8
     y = 8 if "t" in corner else H - bh - 8
-    out[y: y + bh, x: x + bw] = block
+    out[y : y + bh, x : x + bw] = block
     return out
 
 
-def split(left: np.ndarray, right: np.ndarray, divider: RGB = (255, 255, 255), divider_px: int = 6) -> np.ndarray:
+def split(
+    left: np.ndarray, right: np.ndarray, divider: RGB = (255, 255, 255), divider_px: int = 6
+) -> np.ndarray:
     left = to_rgb(left)
     h = left.shape[0]
     rw = int(round(right.shape[1] * h / right.shape[0]))

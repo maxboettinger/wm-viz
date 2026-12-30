@@ -335,11 +335,11 @@ rows = sort_rows(apply_filters(idx.rows, Filters(phase="eval")), "return")
 best = pick(idx.rows, "first-success")
 
 ep = Episode.load(idx.path_of(best))
-ep.agent_pos          # (T+1, 2) int64 — x, y per step
-ep.agent_dir          # (T+1,) 0=east 1=south 2=west 3=north
-ep.door_open          # (T+1, n_doors) bool
-ep.layout.rooms       # list of (x, y, w, h) for MultiRoom envs
-ep.layout.doors       # {(x, y): colour}
+ep.agent_pos  # (T+1, 2) int64 — x, y per step
+ep.agent_dir  # (T+1,) 0=east 1=south 2=west 3=north
+ep.door_open  # (T+1, n_doors) bool
+ep.layout.rooms  # list of (x, y, w, h) for MultiRoom envs
+ep.layout.doors  # {(x, y): colour}
 ep.meta["env_id"], ep.length, ep.ret
 ```
 

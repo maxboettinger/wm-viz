@@ -8,20 +8,20 @@ def _ep(run_dir, i):
 
 
 def test_ascii_map_shape_and_symbols(run_dir):
-    ep = _ep(run_dir, 3)                       # success, T=8 → ends on the goal (5,5)
+    ep = _ep(run_dir, 3)  # success, T=8 → ends on the goal (5,5)
     txt = ascii_map(ep)
     lines = txt.splitlines()
     assert len(lines) == 7 and all(len(l) == 7 for l in lines)
     assert lines[0] == "#######" and lines[6] == "#######"
-    assert lines[3][3] == "D"                  # row y=3, col x=3
+    assert lines[3][3] == "D"  # row y=3, col x=3
     assert lines[1][1] == "S"
     assert lines[5][5] == "E"
     assert "K" in txt
-    assert "G" not in txt                      # goal cell overwritten by the end marker
+    assert "G" not in txt  # goal cell overwritten by the end marker
 
 
 def test_ascii_map_visit_counts(run_dir):
-    ep = _ep(run_dir, 0)                       # never moves past (5,3), no success
+    ep = _ep(run_dir, 0)  # never moves past (5,3), no success
     txt = ascii_map(ep)
     assert txt.splitlines()[5][5] == "G"
     assert any(ch.isdigit() for ch in txt)
