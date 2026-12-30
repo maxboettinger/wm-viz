@@ -31,7 +31,8 @@ def test_every_cell_of_the_demo_runs(tmp_path, notebook):
     execute(notebook)
     written = {path.name for path in tmp_path.glob("wmviz-demo-*/*.png")}
     rendered = {"still.png"} if importlib.util.find_spec("bpy") else set()
-    assert written == {"panels.png", "arrow.png", "episode.png"} | rendered
+    previews = {"episode.png", "part.png", "stops.png"}
+    assert written == {"panels.png", "arrow.png"} | previews | rendered
 
 
 def test_a_failing_wmviz_call_stops_the_notebook(notebook):

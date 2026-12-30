@@ -4,7 +4,7 @@ Path: @/
 
 ### Overview
 
-`wm-viz` (Python package `wmviz`) is the record → select → render companion to the `wm` reinforcement-learning research repo. `wm` records every training/eval episode as a ground-truth trace on disk; `wmviz` reads those traces, lets a user filter/sort/pick among episodes, and previews or renders them either as a terminal ASCII map / matplotlib PNG ([wmviz/preview.py](wmviz/preview.py), [wmviz/mpl.py](wmviz/mpl.py)) or as a full Blender animation or still ([wmviz/render.py](wmviz/render.py), scene/camera/overlay layers under [wmviz/scene/](wmviz/scene), [wmviz/cameras.py](wmviz/cameras.py), [wmviz/overlays.py](wmviz/overlays.py)). Dream episodes (`phase=dream`, where the world model first tracks a real episode and then imagines its continuation) are rendered from the real trajectory with the recorded observation and the model's own view composited into each frame.
+`wm-viz` (Python package `wmviz`) is the record → select → render companion to the `wm` reinforcement-learning research repo. `wm` records every training/eval episode as a ground-truth trace on disk; `wmviz` reads those traces, lets a user filter/sort/pick among episodes, and previews or renders them either as a terminal ASCII map / matplotlib PNG ([wmviz/preview.py](wmviz/preview.py), [wmviz/mpl.py](wmviz/mpl.py), described in [docs/preview.md](docs/preview.md)) or as a full Blender animation or still ([wmviz/render.py](wmviz/render.py), scene/camera/overlay layers under [wmviz/scene/](wmviz/scene), [wmviz/cameras.py](wmviz/cameras.py), [wmviz/overlays.py](wmviz/overlays.py)). Dream episodes (`phase=dream`, where the world model first tracks a real episode and then imagines its continuation) are rendered from the real trajectory with the recorded observation and the model's own view composited into each frame.
 
 ### How it fits into the larger codebase
 
@@ -13,7 +13,7 @@ Path: @/
 Internally the repo has three layers:
 
 ```
-wmviz/trace/   data layer     — parse index.csv + .npz episodes, filter/sort/pick rows
+wmviz/trace/   data layer     — parse index.csv + .npz episodes, filter/sort/pick rows, replay keys
 wmviz/         CLI + render   — wmviz/cli.py commands; preview.py (ASCII/PNG), mpl.py/compose.py
                                 (no bpy) and scene/, animate.py, cameras.py, overlays.py, render.py
                                 (bpy) backing render

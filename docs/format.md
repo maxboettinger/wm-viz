@@ -115,7 +115,7 @@ A figure file is TOML. Paths in it are relative to the file. An option that is n
 | `colormap` | maps | Name of a matplotlib colour map, default `"Reds"` |
 | `notes` | maps | List of tables with `row`, `step` and `text`. The text appears below that map |
 
-The images on this page are drawn from the synthetic datasets [examples/curves](../examples/curves) and [examples/maze](../examples/maze). Their figure files share the method styles in [examples/style.toml](../examples/style.toml):
+The images on this page are drawn from the synthetic datasets [examples/curves](../examples/curves) and [examples/maze](../examples/maze). Their numbers are invented and say nothing about RND, NovelD or any other method. Their figure files share the method styles in [examples/style.toml](../examples/style.toml):
 
 ```toml
 # Shared by every figure file in this folder.
@@ -190,6 +190,8 @@ wmviz draw examples/panels.toml --out docs/images/panels.png
 
 ![Four panels for return, coverage, success rate and error ratio, each with its own axes, label and legend](images/panels.png)
 
+*Invented numbers. They say nothing about the methods.*
+
 Metrics always appear in the order of `y`. Every metric uses the same panel order. Values appear in the order of their first mention in any `[[panels]]` entry, then in the order they appear in the data. A selector alone is enough to place a value. Entries with only `metric` leave the order unchanged.
 
 Two metrics in two environments. Each row is a metric and each column is a value of the `panel` column. The entry with only `metric` gives both return panels the same y range. [examples/metrics.toml](../examples/metrics.toml):
@@ -212,6 +214,8 @@ wmviz draw examples/metrics.toml --out docs/images/metrics.png
 ```
 
 ![Return and coverage in rows, the environments Rooms and Keys in columns](images/metrics.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 A quoted point carries its own label and adds no entry to a panel legend.
 
@@ -240,6 +244,8 @@ wmviz draw examples/log.toml --out docs/images/log.png
 ```
 
 ![Error ratio on log-log axes with a dashed line at 1 and a shaded band, one panel per environment](images/log.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 With measurements at a single step and no other x values, a linear x axis without `xlim` puts methods side by side and includes the step in the x label. With log x or explicit x limits, the marks stay at the measured x value. Small dots show seeds, the large mark shows the mean and the vertical line shows the band.
 
@@ -282,6 +288,8 @@ wmviz draw examples/columns.toml --out docs/images/columns.png
 
 ![Three maps of the same maze for RND, NovelD and DEIR with a horizontal colour bar under each](images/columns.png)
 
+*Invented numbers. They say nothing about the methods.*
+
 ### Time arrows and the maze
 
 `arrow = true` places the maps along a time arrow, with one method above it and the next below it. `maze = true` draws the maze beside them. [examples/arrow.toml](../examples/arrow.toml):
@@ -302,6 +310,8 @@ wmviz draw examples/arrow.toml --out docs/images/arrow.png
 ```
 
 ![Visit maps of RND and NovelD above and below a time arrow from 100K to 300K steps, with the maze on the left](images/arrow.png)
+
+*Invented numbers. They say nothing about the methods.*
 
 Each map shows the mean over seeds. The colour range includes zero and the cell means of the displayed maps in that group. Cells with missing or zero values stay blank. A group with only blank cells has no bar.
 
