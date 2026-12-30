@@ -1,5 +1,7 @@
 """Map figures, read back from the matplotlib artists."""
 
+import re
+
 import numpy as np
 import pytest
 
@@ -7,6 +9,7 @@ from dataset_files import cells, dataset, figure, map_rows, maps
 from wmviz.dataset import DatasetError
 from wmviz.figure import build
 from wmviz.kinds.maps import _positions, _short
+from wmviz.options import FigureError
 
 BASE = 'kind = "maps"\ndata = "data"\nvalue = "visits"\nrow = "arm"\n'
 
@@ -256,6 +259,28 @@ def test_text_placeholder_beside_numeric_steps(tmp_path):
     assert list(shown) == ["future pending", "none 100", "none 200", "rnd 100", "rnd 300"]
     assert values(shown["future pending"]).mask.all()
     assert shown["rnd 300"].images[0].get_clim() == (0, 10.5)
+
+
+@pytest.mark.parametrize(
+    ("row", "steps", "message"),
+    [
+        ("future", '["pending", 100]', "mixes text and numbers: ['pending', 100]"),
+        ("rnd", "[100, 300, 100.0]", "lists 100 twice"),
+        ("future", "[0, 0]", "lists 0 twice"),
+        ("rnd", "[]", "is an empty list, leave the row out to show all"),
+    ],
+)
+def test_a_wrong_steps_list_names_its_row(tmp_path, row, steps, message):
+    maps(tmp_path / "data")
+    spec = BASE + f"[styles.future]\n[steps]\n{row} = {steps}"
+    with pytest.raises(FigureError, match=re.escape(f"steps: {row} {message}")):
+        build(figure(tmp_path, spec))
+
+
+def test_an_arrow_orders_text_and_numbers_of_methods_without_rows(tmp_path):
+    maps(tmp_path / "data")
+    spec = BASE + 'arrow = true\n[styles.a]\n[styles.b]\n[steps]\na = ["pending"]\nb = [5]'
+    assert {"a pending", "b 5"} <= tiles(build(figure(tmp_path, spec))).keys()
 
 
 def test_row_scale_skips_a_method_without_steps(tmp_path):

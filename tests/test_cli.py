@@ -287,13 +287,14 @@ def test_show_names_an_episode_without_agent_positions(logs_dir, run_dir, shape)
 @pytest.mark.parametrize(
     ("name", "value"),
     [
+        ("agent_pos", np.zeros((2, 2), np.int16)),
         ("agent_dir", np.zeros(0, np.int8)),
         ("agent_dir", np.zeros((7, 2), np.int8)),
         ("agent_dir", np.full(7, 7, np.int8)),
         ("layout", np.zeros((5, 0, 3), np.uint8)),
         ("meta", '{"format_version": 1, "env_family": "minigrid", "env_id": "\\ud800"}'),
     ],
-    ids=["no heading", "two headings", "heading 7", "no cells", "surrogate"],
+    ids=["short positions", "no heading", "two headings", "heading 7", "no cells", "surrogate"],
 )
 def test_show_names_an_episode_that_cannot_be_right(logs_dir, run_dir, tmp_path, name, value):
     episode = run_dir / "trace" / "episodes" / "ep_000003.npz"

@@ -4,7 +4,7 @@ An unknown, missing or ill-typed entry is an error."""
 from __future__ import annotations
 
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
-from types import UnionType
+from types import NoneType, UnionType
 from typing import TYPE_CHECKING, Any, Literal, Union, get_args, get_origin, get_type_hints
 
 if TYPE_CHECKING:
@@ -71,7 +71,8 @@ def _value(value: Any, hint: Any, place: str) -> Any:  # noqa: ANN401  # any TOM
             try:
                 return _value(value, arg, place)
             except FigureError:
-                continue
+                if args[1:] == (NoneType,):  # TOML has no null: report what `X` allows
+                    raise
     elif origin is Literal:
         if value in args:
             return value
