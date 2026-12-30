@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import zipfile
 from collections.abc import Generator
@@ -60,8 +61,21 @@ def _opt_int(s: str) -> int | None:
     return int(s) if s not in ("", None) else None
 
 
+def _float(s: str) -> float:
+    value = float(s)
+    if not math.isfinite(value):  # JSON has no nan or inf
+        raise ValueError(f"not a finite number: {s!r}")
+    return value
+
+
 def _opt_float(s: str) -> float | None:
-    return float(s) if s not in ("", None) else None
+    return _float(s) if s not in ("", None) else None
+
+
+def _file_name(s: str) -> str:
+    if "\0" in s:  # no file system takes it
+        raise ValueError(f"NUL byte in the file name {s!r}")
+    return s
 
 
 @dataclass(frozen=True)
@@ -96,7 +110,7 @@ class IndexRow:
             start_step=int(d["start_step"]),
             end_step=int(d["end_step"]),
             length=int(d["length"]),
-            ret=float(d["return"]),
+            ret=_float(d["return"]),
             success=d["success"] in ("1", "True", "true"),
             unique_cells=int(d["unique_cells"]),
             coverage_pct=_opt_float(d["coverage_pct"]),
@@ -105,7 +119,7 @@ class IndexRow:
             first_goal_step=_opt_int(d["first_goal_step"]),
             rooms_visited=_opt_int(d["rooms_visited"]),
             layout_hash=d["layout_hash"],
-            file=d["file"],
+            file=_file_name(d["file"]),
         )
 
     def ref(self, run_name: str) -> str:
@@ -119,18 +133,23 @@ def _index_rows(path: Path, data: bytes) -> list[IndexRow]:
     except UnicodeDecodeError as e:
         line = data.count(b"\n", 0, e.start) + 1
         raise TraceError(f"{path}:{line}: not UTF-8") from e
-    reader = csv.DictReader(io.StringIO(text, newline=""))
+    reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
     rows = []
+    end = 0  # the last line of the last record that parsed
     try:
+        _ = reader.fieldnames  # reads the header
+        end = reader.line_num
         for d in reader:
             # DictReader files surplus values under None and fills missing ones with None
             if None in d or None in d.values():
                 raise ValueError("not as many fields as the header")
             rows.append(IndexRow.from_csv(d))
+            end = reader.line_num
+    # an unclosed quote runs over the following lines, so name the line where the record starts
     except KeyError as e:
-        raise TraceError(f"{path}:{reader.line_num}: no column {e}") from e
+        raise TraceError(f"{path}:{end + 1}: no column {e}") from e
     except (csv.Error, ValueError) as e:
-        raise TraceError(f"{path}:{reader.line_num}: {e}") from e
+        raise TraceError(f"{path}:{end + 1}: {e}") from e
     return rows
 
 
@@ -240,6 +259,7 @@ def _open_episode(path: Path) -> Generator[tuple[NpzFile, dict[str, Any]]]:
             meta = json.loads(str(z["meta"]))
             if not isinstance(meta, dict):
                 raise TraceError(f"{path}: damaged episode file, meta is not a JSON object")
+            json.dumps(meta, ensure_ascii=False).encode()  # a lone surrogate cannot be printed
             yield z, meta
     except TraceError:
         raise
@@ -293,6 +313,17 @@ class Episode:
                 raise TraceError(f"env_family {meta.get('env_family')!r} not supported yet: {path}")
             files = set(z.files)
             layout = Layout.from_grid(z["layout"], z["rooms"] if "rooms" in files else None)
+            if not (layout.width and layout.height):
+                raise TraceError(f"{path}: damaged episode file, layout has no cells")
+            agent_pos = z["agent_pos"].astype(np.int64)
+            if agent_pos.ndim != 2 or agent_pos.shape[1] != 2 or not len(agent_pos):
+                raise TraceError(
+                    f"{path}: damaged episode file, "
+                    f"agent_pos has shape {agent_pos.shape}, not (n, 2)"
+                )
+            agent_dir = z["agent_dir"].astype(np.int64)
+            if agent_dir.ndim != 1 or not len(agent_dir) or not np.isin(agent_dir, range(4)).all():
+                raise TraceError(f"{path}: damaged episode file, agent_dir is not a list of 0 to 3")
             dream = None
             if "dream_start" in files:
                 dream = {"dream_start": int(z["dream_start"]), "dream_frames": z["dream_frames"]}
@@ -305,8 +336,8 @@ class Episode:
                 rewards=z["rewards"],
                 terminated=bool(z["terminated"]),
                 truncated=bool(z["truncated"]),
-                agent_pos=z["agent_pos"].astype(np.int64),
-                agent_dir=z["agent_dir"].astype(np.int64),
+                agent_pos=agent_pos,
+                agent_dir=agent_dir,
                 carrying=z["carrying"].astype(np.int64),
                 door_pos=z["door_pos"].astype(np.int64),
                 door_open=z["door_open"].astype(bool),

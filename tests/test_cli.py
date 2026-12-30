@@ -1,5 +1,6 @@
 import re
 
+import numpy as np
 import pytest
 from typer.testing import CliRunner
 
@@ -263,3 +264,36 @@ def test_damaged_traces_exit_1_and_name_the_file(logs_dir, run_dir):
     index.write_bytes(index.read_bytes() + b"9,eval,task\r\n")
     r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0")
     assert r.exit_code == 1 and f"{index}:9:" in r.output.replace("\n", "")
+
+
+def _change_arrays(episode, **changed):
+    with np.load(episode) as z:
+        arrays = {name: z[name] for name in z.files}
+    np.savez(episode, **(arrays | changed))
+
+
+@pytest.mark.parametrize("shape", [(0, 2), (0,), (7, 3), (7,)])
+def test_show_names_an_episode_without_agent_positions(logs_dir, run_dir, shape):
+    episode = run_dir / "trace" / "episodes" / "ep_000003.npz"
+    _change_arrays(episode, agent_pos=np.zeros(shape, np.int16))
+    r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/ep000003")
+    assert r.exit_code == 1 and r.stdout == "" and str(episode) in r.stderr, r.exception
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("agent_dir", np.zeros(0, np.int8)),
+        ("agent_dir", np.int8(0)),
+        ("agent_dir", np.zeros((7, 2), np.int8)),
+        ("agent_dir", np.full(7, 7, np.int8)),
+        ("layout", np.zeros((5, 0, 3), np.uint8)),
+        ("meta", '{"format_version": 1, "env_family": "minigrid", "env_id": "\\ud800"}'),
+    ],
+    ids=["no heading", "one heading", "two headings", "heading 7", "no cells", "surrogate"],
+)
+def test_show_names_an_episode_that_cannot_be_right(logs_dir, run_dir, tmp_path, name, value):
+    episode = run_dir / "trace" / "episodes" / "ep_000003.npz"
+    _change_arrays(episode, **{name: value})
+    r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/ep000003", "--png", str(tmp_path / "e.png"))
+    assert r.exit_code == 1 and r.stdout == "" and str(episode) in r.stderr, r.exception

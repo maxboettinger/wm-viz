@@ -117,3 +117,38 @@ def test_damaged_episode_raises_trace_error_with_the_path(run_dir, tmp_path):
         read_meta(bad)
     with pytest.raises(FileNotFoundError):
         Episode.load(tmp_path / "missing.npz")
+
+
+def _append_row(index, **changed):
+    """Append a copy of the last row with some fields replaced, with its line end."""
+    lines = index.read_bytes().splitlines(keepends=True)
+    names = lines[0].decode().strip().split(",")
+    fields = dict(zip(names, lines[-1].decode().strip().split(","), strict=True)) | changed
+    index.write_bytes(b"".join(lines) + (",".join(fields.values()) + "\r\n").encode())
+
+
+@pytest.mark.parametrize("line", [8, 9], ids=["in the middle", "at the end"])
+def test_index_rejects_an_unclosed_quote_and_names_its_line(run_dir, line):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, file='"episodes/ep_000006.npz')
+    if line == 8:  # a sound row follows the damaged one
+        lines = index.read_bytes().splitlines(keepends=True)
+        index.write_bytes(b"".join([*lines[:7], lines[8], lines[7]]))
+    with pytest.raises(TraceError, match=re.escape(f"{index}:{line}:")):
+        Index.load(run_dir)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-Infinity"])
+@pytest.mark.parametrize("column", ["return", "coverage_pct"])
+def test_index_rejects_numbers_that_are_not_finite(run_dir, column, value):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, **{column: value})
+    with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
+        Index.load(run_dir)
+
+
+def test_index_rejects_a_file_name_with_a_nul_byte(run_dir):
+    index = run_dir / "trace" / "index.csv"
+    _append_row(index, file="episodes/ep\0.npz")
+    with pytest.raises(TraceError, match=re.escape(f"{index}:9:")):
+        Index.load(run_dir)
