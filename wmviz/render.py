@@ -6,11 +6,14 @@ deleted first."""
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
 import re
-from collections.abc import Iterable, Iterator, Sequence
+import sys
+from collections.abc import Generator, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -312,6 +315,24 @@ def _still_frame(
     return next(iter(_composited(ep, row, cfg, cams, [f])))
 
 
+@contextmanager
+def output_on_stderr() -> Generator[None]:
+    """Blender writes its log to file descriptor 1, past `sys.stdout`, already on import if `OCIO`
+    is set. stdout is for results, so the descriptor points at stderr while bpy works."""
+    sys.stdout.flush()
+    saved = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        if os.name == "posix":  # the C library holds back what goes into a pipe
+            ctypes.CDLL(None).fflush(None)
+        os.dup2(saved, 1)
+        os.close(saved)
+
+
+@output_on_stderr()
 def render_episode(ep: Episode, row: IndexRow, cfg: RenderConfig) -> Path:
     from .scene.base import save_blend
 

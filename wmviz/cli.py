@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
-from rich.console import Console
-from rich.table import Table
 
 from .trace import Episode, Index, IndexRow, TraceError, find_runs, parse_ref, read_meta
 from .trace.selectors import SELECTORS, SORT_KEYS, Filters, NoMatch, apply_filters, sort_rows
 from .trace.selectors import pick as pick_row
 
+if TYPE_CHECKING:
+    from rich.console import Console
+
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
-console = Console(highlight=False, width=None if sys.stdout.isatty() else 200)
 
 
 class State:
@@ -35,19 +36,53 @@ def _main(
     state.logs = Path(logs or os.environ.get("WMVIZ_LOGS", "logs"))
 
 
+def _note(msg: str) -> None:
+    """A warning or notice. stdout is for results."""
+    typer.echo(msg, err=True)
+
+
 def _fail(msg: str, code: int = 1) -> NoReturn:
-    console.print(f"[red]error:[/red] {msg}")
+    _note(f"error: {msg}")
     raise typer.Exit(code)
+
+
+def _console() -> Console:
+    """For the text form only: rich is not loaded for JSON."""
+    from rich.console import Console
+
+    return Console(highlight=False, width=None if sys.stdout.isatty() else 200)
+
+
+# ── JSON ──────────────────────────────────────────────────────────────────────
+
+_JSON = typer.Option(
+    None, "--json/--no-json", help="JSON or text; default: JSON if stdout is not a terminal"
+)
+
+
+def _as_json(flag: bool | None) -> bool:
+    return not sys.stdout.isatty() if flag is None else flag
+
+
+def _emit(document: dict[str, Any]) -> None:
+    typer.echo(json.dumps(document, indent=1, ensure_ascii=False))
+
+
+def _entry(idx: Index, row: IndexRow) -> dict[str, Any]:
+    """An episode in JSON: its reference and the columns of its index row."""
+    columns = dataclasses.asdict(row).items()
+    return {"ref": row.ref(idx.run_name)} | {
+        "return" if name == "ret" else name: value for name, value in columns
+    }
 
 
 def _load_index(run_dir: Path) -> Index:
     """`Index.load` with its warning on stderr."""
     idx = Index.load(run_dir)
     if idx.incomplete_line is not None:
-        typer.echo(
+        _note(
             f"warning: {run_dir / 'trace' / 'index.csv'}:{idx.incomplete_line}: "
-            "skipped an incomplete last line, wm may still be writing it",
-            err=True,
+            "skipped an incomplete last line, wm may still be writing it"
         )
     return idx
 
@@ -104,32 +139,44 @@ _MIN_CELLS = typer.Option(None, "--min-cells")
 _LAYOUT = typer.Option(None, "--layout", help="layout-hash prefix or seed:<n>")
 
 
+def _run_entry(run_dir: Path) -> dict[str, Any]:
+    """What `runs` says about one run. A run that cannot be read has its name and the error only."""
+    try:
+        idx = _load_index(run_dir)
+        meta = read_meta(idx.path_of(idx.rows[-1])) if idx.rows else {}
+    except (TraceError, OSError) as e:
+        _note(f"warning: run {run_dir.name}: {e}")
+        unknown = dict.fromkeys(("env_id", "exploration", "episodes", "last_step"))
+        return {"run": run_dir.name, **unknown, "error": str(e)}
+    return {
+        "run": run_dir.name,
+        "env_id": meta.get("env_id"),
+        "exploration": meta.get("exploration"),
+        "episodes": len(idx.rows),
+        "last_step": max((r.end_step for r in idx.rows), default=0),
+        "error": None,
+    }
+
+
 @app.command()
-def runs() -> None:
+def runs(as_json: bool | None = _JSON) -> None:
     """Runs under --logs that contain traces."""
-    found = find_runs(state.logs) if state.logs.exists() else []
+    found = find_runs(state.logs) if state.logs.is_dir() else []
     if not found:
         _fail(f"no runs with trace/index.csv under {state.logs}")
+    entries = [_run_entry(p) for p in found]
+    if all(e["error"] for e in entries):
+        _fail(f"no run under {state.logs} can be read")
+    if _as_json(as_json):
+        _emit({"runs": entries})
+        return
+    from rich.table import Table
+
     t = Table("run", "env", "exploration", "episodes", "last step")
-    errors: list[tuple[str, Exception]] = []
-    for p in found:
-        try:
-            idx = _load_index(p)
-            meta = read_meta(idx.path_of(idx.rows[-1])) if idx.rows else {}
-            last = max((r.end_step for r in idx.rows), default=0)
-            t.add_row(
-                p.name,
-                meta.get("env_id", ""),
-                meta.get("exploration", ""),
-                str(len(idx.rows)),
-                str(last),
-            )
-        except (TraceError, OSError) as e:
-            t.add_row(p.name, "?", "?", "?", "?")
-            errors.append((p.name, e))
-    console.print(t)
-    for name, e in errors:
-        console.print(f"[dim]run {name}: {e}[/dim]")
+    for e in entries:
+        values = (e[key] for key in ("env_id", "exploration", "episodes", "last_step"))
+        t.add_row(e["run"], *("?" if e["error"] else _fmt(v) for v in values))
+    _console().print(t)
 
 
 @app.command("list")
@@ -144,9 +191,10 @@ def list_cmd(
     layout: str | None = _LAYOUT,
     sort: str = typer.Option("episode_id", "--sort", help=", ".join(SORT_KEYS)),
     asc: bool = typer.Option(False, "--asc"),
-    limit: int = typer.Option(50, "--limit"),
+    limit: int = typer.Option(50, "--limit", min=1),
+    as_json: bool | None = _JSON,
 ) -> None:
-    """Episodes of RUN as a table."""
+    """Episodes of RUN, as a table or as JSON."""
     idx = _index(run)
     try:
         rows = apply_filters(
@@ -155,6 +203,20 @@ def list_cmd(
         rows = sort_rows(rows, sort, descending=not asc)
     except ValueError as e:
         _fail(str(e), 2)
+    if not rows:
+        _fail("no episodes match the filters" + _no_match_hint(idx, rows))
+    if _as_json(as_json):
+        entries = [_entry(idx, r) for r in rows[:limit]]
+        _emit({"run": idx.run_name, "total": len(rows), "episodes": entries})
+    else:
+        _print_table(idx, rows[:limit])
+    if len(rows) > limit:
+        _note(f"… {len(rows) - limit} more (use --limit)")
+
+
+def _print_table(idx: Index, rows: list[IndexRow]) -> None:
+    from rich.table import Table
+
     t = Table(
         "ref",
         "phase",
@@ -172,7 +234,7 @@ def list_cmd(
         "rooms",
         "layout",
     )
-    for r in rows[:limit]:
+    for r in rows:
         t.add_row(
             r.ref(idx.run_name),
             r.phase,
@@ -190,9 +252,7 @@ def list_cmd(
             _fmt(r.rooms_visited),
             r.layout_hash[:6],
         )
-    console.print(t)
-    if len(rows) > limit:
-        console.print(f"… {len(rows) - limit} more (use --limit)")
+    _console().print(t)
 
 
 @app.command("pick")
@@ -212,6 +272,9 @@ def pick_cmd(
     first_key: bool = typer.Option(False, "--first-key"),
     at_step: int | None = typer.Option(None, "--at-step"),
     latest: bool = typer.Option(False, "--latest"),
+    as_json: bool = typer.Option(
+        False, "--json/--no-json", help="the index row as JSON instead of the reference"
+    ),
 ) -> None:
     """Resolve one episode and print its reference (for $(...) in shells)."""
     selector = _chosen_selector(
@@ -226,7 +289,10 @@ def pick_cmd(
         selector,
         at_step,
     )
-    print(row.ref(idx.run_name))
+    if as_json:
+        _emit(_entry(idx, row))
+    else:
+        typer.echo(row.ref(idx.run_name))
 
 
 def _pick(idx: Index, filters: Filters, selector: str, at_step: int | None = None) -> IndexRow:
@@ -268,7 +334,7 @@ def _resolve(ref: str) -> tuple[Index, IndexRow, Episode]:
     try:
         run, ep_id = parse_ref(ref)
     except ValueError as e:
-        _fail(str(e))
+        _fail(str(e), 2)
     idx = _index(run)
     try:
         row = idx.by_id(ep_id)
@@ -428,10 +494,13 @@ def _render_options(
 
 
 def _need_bpy() -> None:
+    from .render import output_on_stderr
+
     try:
-        import bpy  # noqa: F401
+        with output_on_stderr():
+            import bpy  # noqa: F401
     except ImportError:
-        _fail("Blender rendering needs bpy: run `uv sync --extra blender` (Python 3.13 only)")
+        _fail("Blender rendering needs bpy: run `uv sync --extra blender` (Python 3.13 only)", 2)
 
 
 @app.command()
@@ -475,6 +544,7 @@ def render(
     no_render: bool = typer.Option(False, "--no-render", help="stop after --save-blend (GUI path)"),
     assets: Path | None = typer.Option(None, "--assets", help="asset library .blend"),
     dream_layout: str = typer.Option("pip", "--dream-layout", help="pip | split (dream episodes)"),
+    as_json: bool | None = _JSON,
 ) -> None:
     """Render one episode as a Blender animation (or a still) — TARGET is <run>/ep000123 or <run> + one selector."""  # noqa: E501  # typer keeps a line break in the command list
     _need_bpy()
@@ -521,7 +591,10 @@ def render(
         result = render_episode(ep, row, cfg)
     except (ValueError, RuntimeError, OSError) as e:  # bpy and ffmpeg raise the last two
         _fail(str(e))
-    console.print(f"wrote {result}")
+    if _as_json(as_json):
+        _emit({"ref": row.ref(idx.run_name), "path": str(result)})
+    else:
+        _note(f"wrote {result}")
 
 
 def _report(work: Callable[[], dict[str, Any]]) -> None:
@@ -534,7 +607,7 @@ def _report(work: Callable[[], dict[str, Any]]) -> None:
     except (DatasetError, FigureError, OSError) as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2 if isinstance(e, FigureError) else 1) from None
-    typer.echo(json.dumps(result, indent=1, ensure_ascii=False))
+    _emit(result)
 
 
 @app.command()
@@ -564,13 +637,34 @@ def draw(
 
 @app.command()
 def show(
-    ref: str, png: Path | None = typer.Option(None, "--png", help="also write a PNG preview")
+    ref: str,
+    png: Path | None = typer.Option(None, "--png", help="also write a PNG preview"),
+    as_json: bool | None = _JSON,
 ) -> None:
     """Stats and an ASCII top-down map of one episode (<run>/ep000123)."""
+    if png is not None:
+        from .figure import check_suffix
+        from .options import FigureError
+
+        try:
+            check_suffix(png)
+        except FigureError as e:
+            _fail(f"--png: {e}", 2)
+    idx, row, ep = _resolve(ref)
     from .preview import ascii_map, save_png
 
-    idx, row, ep = _resolve(ref)
+    if png is not None:
+        try:
+            save_png(ep, png)
+        except OSError as e:
+            _fail(str(e))
     m = ep.meta
+    if _as_json(as_json):
+        written = None if png is None else str(png)
+        shown = {"env_id": m.get("env_id"), "map": ascii_map(ep).splitlines(), "png": written}
+        _emit(_entry(idx, row) | shown)
+        return
+    console = _console()
     console.print(
         f"[bold]{row.ref(idx.run_name)}[/bold]  {m.get('env_id')}  "
         f"phase={row.phase} actor={row.actor}"
@@ -586,4 +680,4 @@ def show(
     console.print(ascii_map(ep))
     console.print("[dim]# wall  D door  K key  G goal  S start  E end  digits = visits[/dim]")
     if png is not None:
-        console.print(f"wrote {save_png(ep, png)}")
+        _note(f"wrote {png}")

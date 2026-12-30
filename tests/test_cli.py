@@ -15,7 +15,7 @@ def _inv(logs_dir, *args):
 
 
 def test_runs(logs_dir):
-    r = _inv(logs_dir, "runs")
+    r = _inv(logs_dir, "runs", "--no-json")
     assert r.exit_code == 0 and "p2e-doorkey6x6-s0" in r.stdout
     assert re.search(r"│\s*7\s*│", r.stdout)
 
@@ -28,11 +28,11 @@ def test_runs_survives_a_degraded_run(logs_dir):
     (broken / "index.csv").write_text(
         (logs_dir / "p2e-doorkey6x6-s0" / "trace" / "index.csv").read_text()
     )
-    r = _inv(logs_dir, "runs")
+    r = _inv(logs_dir, "runs", "--no-json")
     assert r.exit_code == 0
     assert "p2e-doorkey6x6-s0" in r.stdout and "broken" in r.stdout
     assert re.search(r"│\s*\?\s*│", r.stdout)
-    assert "run broken:" in r.stdout
+    assert "run broken:" in r.stderr
 
 
 def test_list_filters_and_sort(logs_dir):
@@ -44,7 +44,7 @@ def test_list_filters_and_sort(logs_dir):
 
 def test_list_unknown_run(logs_dir):
     r = _inv(logs_dir, "list", "nope")
-    assert r.exit_code == 1 and "trace/index.csv" in r.stdout
+    assert r.exit_code == 1 and "trace/index.csv" in r.stderr
 
 
 def test_list_full_ref_not_truncated_when_piped(logs_dir, monkeypatch):
@@ -52,20 +52,20 @@ def test_list_full_ref_not_truncated_when_piped(logs_dir, monkeypatch):
     table when stdout isn't a tty (as under CliRunner); the CLI passes its own
     width so refs aren't cut off even then."""
     monkeypatch.delenv("COLUMNS", raising=False)
-    r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0")
+    r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0", "--no-json")
     assert r.exit_code == 0
     assert "ep000003" in r.stdout
 
 
 def test_list_unknown_sort_key_exits_2(logs_dir):
     r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0", "--sort", "bogus")
-    assert r.exit_code == 2 and "unknown sort key" in r.stdout
+    assert r.exit_code == 2 and "unknown sort key" in r.stderr
 
 
 def test_list_layout_seed_bad_int_exits_2(logs_dir):
     r = _inv(logs_dir, "list", "p2e-doorkey6x6-s0", "--layout", "seed:abc")
     assert r.exit_code == 2
-    assert "--layout seed:<n> needs an integer, got 'abc'" in r.stdout
+    assert "--layout seed:<n> needs an integer, got 'abc'" in r.stderr
 
 
 def test_pick_prints_ref_only(logs_dir):
@@ -74,18 +74,18 @@ def test_pick_prints_ref_only(logs_dir):
     r = _inv(logs_dir, "pick", "p2e-doorkey6x6-s0", "--phase", "eval", "--at-step", "290")
     assert r.stdout.strip() == "p2e-doorkey6x6-s0/ep000005"
     r = _inv(logs_dir, "pick", "p2e-doorkey6x6-s0", "--phase", "coverage_eval", "--first-success")
-    assert r.exit_code == 1 and "no successful episode" in r.stdout and "candidates:" in r.stdout
+    assert r.exit_code == 1 and "no successful episode" in r.stderr and "candidates:" in r.stderr
 
 
 def test_pick_no_match_with_empty_filter_describes_run(logs_dir):
     r = _inv(logs_dir, "pick", "p2e-doorkey6x6-s0", "--phase", "nope", "--latest")
     assert r.exit_code == 1
-    assert "no episodes match the filters" in r.stdout and "phases" in r.stdout
+    assert "no episodes match the filters" in r.stderr and "phases" in r.stderr
 
 
 def test_pick_requires_exactly_one_selector(logs_dir):
     r = _inv(logs_dir, "pick", "p2e-doorkey6x6-s0")
-    assert r.exit_code == 2 and "exactly one selector" in r.stdout
+    assert r.exit_code == 2 and "exactly one selector" in r.stderr
     r = _inv(logs_dir, "pick", "p2e-doorkey6x6-s0", "--latest", "--best-return")
     assert r.exit_code == 2
 
@@ -96,7 +96,7 @@ def test_show_ascii_and_png(logs_dir, tmp_path):
     assert "#######" in r.stdout and "return" in r.stdout and "eval" in r.stdout
     assert (tmp_path / "e.png").exists()
     r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/42")
-    assert r.exit_code == 1 and "no episode 42" in r.stdout
+    assert r.exit_code == 1 and "no episode 42" in r.stderr
 
 
 def test_list_actor_filter(logs_dir):
@@ -162,11 +162,11 @@ def test_render_target_resolution_errors(logs_dir, monkeypatch):
     )  # `render` checks bpy first; not under test here
     stop = ("--save-blend", "x.blend", "--no-render")  # never reached: TARGET errors fire first
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0", *stop)
-    assert r.exit_code == 2 and "selector" in r.stdout
+    assert r.exit_code == 2 and "selector" in r.stderr
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0", "--best-return", "--most-cells", *stop)
     assert r.exit_code == 2
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0/ep000099", *stop)
-    assert r.exit_code == 1 and "no episode 99" in r.stdout
+    assert r.exit_code == 1 and "no episode 99" in r.stderr
 
 
 def test_render_default_camera_is_fpv_for_dream_episodes(logs_dir, monkeypatch):
@@ -200,12 +200,12 @@ def test_render_option_validation_exits_2(logs_dir, tmp_path, monkeypatch):
     ref = "p2e-doorkey6x6-s0/ep000001"
     blend = str(tmp_path / "x.blend")
     r = _inv(logs_dir, "render", ref, "--no-render")
-    assert r.exit_code == 2 and "--save-blend" in r.stdout
+    assert r.exit_code == 2 and "--save-blend" in r.stderr
     r = _inv(logs_dir, "render", ref, "--camera", " , ", "--save-blend", blend, "--no-render")
-    assert r.exit_code == 2 and "--camera" in r.stdout
+    assert r.exit_code == 2 and "--camera" in r.stderr
     for bad in ("961x540", "960x541", "0x540", "1920", "wxh"):
         r = _inv(logs_dir, "render", ref, "--res", bad, "--save-blend", blend, "--no-render")
-        assert r.exit_code == 2 and "--res" in r.stdout, bad
+        assert r.exit_code == 2 and "--res" in r.stderr, bad
     assert not (tmp_path / "x.blend").exists()
 
 
@@ -219,7 +219,7 @@ def test_a_failed_render_exits_1(logs_dir, tmp_path, monkeypatch, error):
     monkeypatch.setattr(wmviz.cli, "_need_bpy", lambda: None)
     monkeypatch.setattr(wmviz.render, "render_episode", fail)
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0/ep000001", "--out", str(tmp_path / "x.mp4"))
-    assert r.exit_code == 1 and "no video" in r.stdout
+    assert r.exit_code == 1 and "no video" in r.stderr
 
 
 def test_render_reports_missing_bpy_or_runs(logs_dir, tmp_path, monkeypatch):
@@ -234,7 +234,7 @@ def test_render_reports_missing_bpy_or_runs(logs_dir, tmp_path, monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
     r = _inv(logs_dir, "render", "p2e-doorkey6x6-s0/ep000001", "--out", str(tmp_path / "x.mp4"))
-    assert r.exit_code == 1 and "uv sync --extra blender" in r.stdout and "3.13" in r.stdout
+    assert r.exit_code == 2 and "uv sync --extra blender" in r.stderr and "3.13" in r.stderr
 
 
 def test_render_module_imports_without_bpy():
