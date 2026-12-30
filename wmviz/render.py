@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 import imageio.v2 as iio
 import imageio.v3 as iio3
 import numpy as np
+from imageio_ffmpeg import count_frames_and_secs
 
 from .compose import hstack, hud, pip, split
 from .trace.reader import Episode, IndexRow
@@ -212,14 +213,31 @@ def compose_frame(
 
 
 def write_mp4(frames: Iterable[np.ndarray], path: Path, fps: int) -> Path:
+    """Encode `frames` and move the video to `path` once it is complete. ffmpeg reports most
+    failures only on stderr, so the written file is checked: it must hold every frame."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    w = iio.get_writer(str(path), fps=fps, codec="libx264", quality=8, macro_block_size=None)
+    tmp = path.with_name(f"{path.stem}.tmp{path.suffix}")  # an earlier video stays on a failure
+    n = 0
     try:
-        for fr in frames:
-            w.append_data(np.ascontiguousarray(fr[:, :, :3]))
+        w = iio.get_writer(str(tmp), fps=fps, codec="libx264", quality=8, macro_block_size=None)
+        try:
+            for fr in frames:
+                w.append_data(np.ascontiguousarray(fr[:, :, :3]))
+                n += 1
+        finally:
+            w.close()
+        if not tmp.exists() or tmp.stat().st_size == 0:
+            raise RuntimeError(f"ffmpeg wrote no video for {path}")
+        try:
+            written, _ = count_frames_and_secs(str(tmp))
+        except RuntimeError as e:
+            raise RuntimeError(f"ffmpeg wrote a broken video for {path}") from e
+        if written != n:
+            raise RuntimeError(f"ffmpeg wrote {written} of {n} frames for {path}")
+        os.replace(tmp, path)
     finally:
-        w.close()
+        tmp.unlink(missing_ok=True)
     return path
 
 
