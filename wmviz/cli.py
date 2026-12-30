@@ -31,7 +31,9 @@ state = State()
 
 @app.callback()
 def _main(
-    logs: Path = typer.Option(None, "--logs", help="Directory with logs/<run>/ (env WMVIZ_LOGS)"),
+    logs: Path = typer.Option(
+        None, "--logs", help="Directory with logs/<run>/ (env WMVIZ_LOGS)", readable=False
+    ),
 ) -> None:
     state.logs = Path(logs or os.environ.get("WMVIZ_LOGS", "logs"))
 
@@ -161,7 +163,10 @@ def _run_entry(run_dir: Path) -> dict[str, Any]:
 @app.command()
 def runs(as_json: bool | None = _JSON) -> None:
     """Runs under --logs that contain traces."""
-    found = find_runs(state.logs) if state.logs.is_dir() else []
+    try:
+        found = find_runs(state.logs) if state.logs.is_dir() else []
+    except OSError as e:
+        _fail(str(e))
     if not found:
         _fail(f"no runs with trace/index.csv under {state.logs}")
     entries = [_run_entry(p) for p in found]

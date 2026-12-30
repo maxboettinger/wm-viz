@@ -1,3 +1,4 @@
+import os
 import re
 
 import numpy as np
@@ -266,6 +267,19 @@ def test_damaged_traces_exit_1_and_name_the_file(logs_dir, run_dir):
     assert r.exit_code == 1 and f"{index}:9:" in r.output.replace("\n", "")
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may list every folder")
+@pytest.mark.parametrize("given_by", ["--logs", "WMVIZ_LOGS"])
+def test_runs_exits_1_when_the_logs_folder_cannot_be_listed(logs_dir, monkeypatch, given_by):
+    monkeypatch.setenv("WMVIZ_LOGS", str(logs_dir))
+    option = ["--logs", str(logs_dir)] if given_by == "--logs" else []
+    logs_dir.chmod(0o300)  # entered, but not listed
+    try:
+        r = runner.invoke(app, [*option, "runs"])
+    finally:
+        logs_dir.chmod(0o700)
+    assert r.exit_code == 1 and r.stdout == "" and str(logs_dir) in r.stderr, r.exception
+
+
 def _change_arrays(episode, **changed):
     with np.load(episode) as z:
         arrays = {name: z[name] for name in z.files}
@@ -297,3 +311,17 @@ def test_show_names_an_episode_that_cannot_be_right(logs_dir, run_dir, tmp_path,
     _change_arrays(episode, **{name: value})
     r = _inv(logs_dir, "show", "p2e-doorkey6x6-s0/ep000003", "--png", str(tmp_path / "e.png"))
     assert r.exit_code == 1 and r.stdout == "" and str(episode) in r.stderr, r.exception
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may enter every folder")
+def test_runs_lists_the_others_beside_a_run_folder_that_cannot_be_entered(logs_dir):
+    locked = logs_dir / "locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        r = _inv(logs_dir, "runs", "--no-json")
+    finally:
+        locked.chmod(0o700)
+    assert r.exit_code == 0, r.exception
+    assert "p2e-doorkey6x6-s0" in r.stdout and "locked" in r.stdout
+    assert "run locked:" in r.stderr

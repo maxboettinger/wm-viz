@@ -194,9 +194,15 @@ class Index:
         return self.run_dir / "trace" / row.file
 
 
+def _may_be_a_run(path: Path) -> bool:
+    try:
+        return (path / "trace" / "index.csv").exists()
+    except PermissionError:  # listed, so that loading it says why
+        return True
+
+
 def find_runs(logs_dir: Path | str) -> list[Path]:
-    logs_dir = Path(logs_dir)
-    return sorted(p for p in logs_dir.iterdir() if (p / "trace" / "index.csv").exists())
+    return sorted(p for p in Path(logs_dir).iterdir() if _may_be_a_run(p))
 
 
 @dataclass
